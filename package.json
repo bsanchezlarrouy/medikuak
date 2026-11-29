@@ -1,0 +1,10 @@
+{
+  "name": "medikuak",
+  "private": true,
+  "description": "Citas médicas de la familia. App estática: no necesita compilar; esto solo sirve para los tests.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-reporter=spec \"tests/unit/*.test.js\"",
+    "test:e2e": "python3 -m pytest tests/e2e -q"
+  }
+}

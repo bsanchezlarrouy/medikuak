@@ -2,7 +2,7 @@
 
 Citas médicas de la familia: visitas, pruebas, medicación, tareas e informes, organizados por persona y episodio. Se usa desde el móvil y funciona sin conexión.
 
-- **Web pública:** `index.html` (HTML + CSS + JS, sin servidor) en GitHub Pages.
+- **Web pública:** HTML, CSS y JavaScript sin servidor ni compilación, en GitHub Pages.
 - **Datos privados:** una hoja de Google Sheets llamada «Medikuak», creada por la propia app en el Drive de quien la crea. Tiene una pestaña por tabla: Familia, Redes, Medicos, Episodios, Visitas, Pruebas, Medicacion, Tareas e Informes.
 - **Acceso:** cada persona entra con su cuenta de Google. Solo puede entrar quien tenga la hoja compartida: Editor para cambiar cosas, Lector solo para ver.
 - **Permiso mínimo:** la app pide `drive.file`, así que solo puede abrir la hoja que ella crea o la que el usuario elige con el selector de Google Drive. No ve el resto del Drive.
@@ -12,7 +12,10 @@ Citas médicas de la familia: visitas, pruebas, medicación, tareas e informes, 
 
 | Archivo | Qué es |
 | --- | --- |
-| `index.html` | Toda la app |
+| `index.html` | La página: solo el esqueleto y la carga de estilos y código |
+| `css/app.css` | Estilos (móvil y, desde 760 px, tablet) |
+| `js/` | El código, en módulos (ver «Desarrollo») |
+| `tests/` | Tests de la lógica y de la app completa |
 | `config.js` | ID de cliente de Google y clave del selector de Drive (nada secreto) |
 | `manifest.webmanifest`, `icon-*.png` | Para añadirla a la pantalla de inicio |
 | `vendor/qrcode.js` | Generador de códigos QR ([qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT), guardado aquí para no cargar código de terceros |
@@ -60,3 +63,35 @@ Si alguien nuevo tiene que entrar, añade su correo en *Test users* y comparte c
 - Cada sesión de Google dura una hora. Al caducar, la app intenta renovarla sola; si no puede, el aviso de arriba dice «toca para entrar».
 - Las columnas «(id)» de la hoja enlazan con otras pestañas. Se puede leer y corregir texto en la hoja, pero no cambies los ids ni la columna «Logo (no tocar)».
 - Los informes se guardan como enlace de Google Drive. Cada persona los abre con sus propios permisos de Drive.
+
+## Desarrollo
+
+La app no necesita compilar: los navegadores cargan los módulos de `js/` tal cual. Para probarla en local, sirve la carpeta con cualquier servidor estático (por ejemplo `python3 -m http.server`); para entrar con Google en local hay que añadir esa dirección a los orígenes del cliente OAuth.
+
+### Cómo está organizado el código
+
+Va de lo que no depende de nada a lo que pinta la pantalla. Las capas de abajo no importan nada de las de arriba.
+
+| Capa | Archivos | Qué hace |
+| --- | --- | --- |
+| Lógica pura | `util.js`, `fechas.js`, `esquema.js`, `fusion.js`, `pin.js`, `enlaces.js`, `validacion.js` | Fechas, columnas de la hoja y conversión fila ↔ registro, cómo se juntan los cambios (gana el más reciente), PIN, enlace de Google Calendar, reglas de los formularios. Sin pantalla ni red: se prueba en Node. |
+| Estado y datos | `configuracion.js`, `almacen.js`, `estado.js`, `datos.js` | `config.js` y localStorage, copia en IndexedDB, el estado compartido (`D` datos, `C` ajustes del dispositivo, `auth` sesión, `S` pantalla) y las consultas: qué se ve, qué es privado, lista de citas. |
+| Google | `google/auth.js`, `google/api.js`, `google/hoja.js`, `google/picker.js` | Entrar con OAuth, llamadas a la API con sus errores, leer y escribir la hoja, selector de Drive. |
+| Cambios | `sync.js`, `acciones.js`, `guardar.js` | Sincronizar y conectar la hoja; `write()` (todo cambio pasa por aquí: guarda, pinta, «Deshacer» y sincroniza); guardar cada formulario. |
+| Pantalla | `ui/…`, `eventos.js`, `main.js` | Piezas, pestañas (`ui/vistas/`), fichas, formularios, pantalla de bienvenida; qué hace cada botón (`data-a` → `ACCIONES`); arranque. |
+
+Para que la lógica no dependa de las vistas, `estado.js` exporta `ui` (render, toast…) y `main.js` lo rellena con las funciones de pintar.
+
+Para añadir un campo: añádelo al final de su tabla en `esquema.js` (las columnas se buscan por título, así que las hojas existentes siguen funcionando), y luego a su formulario (`ui/formularios.js`), a `guardar.js` y, si tiene reglas, a `validacion.js`.
+
+### Tests
+
+```sh
+npm test               # lógica, con el runner de Node (sin instalar nada)
+python3 -m pytest      # app completa en Chromium, con Google simulado
+```
+
+- `tests/unit/`: tests rápidos de la lógica: fechas, filas de la hoja y hojas de versiones anteriores, juntar cambios y deshacer, privado y PIN, citas y Google Calendar, validación y guardado de formularios.
+- `tests/e2e/`: la app abierta en uno o varios «móviles» a la vez, cada uno con su cuenta. `google_falso.py` hace de Google (OAuth, Sheets, Drive y selector) en memoria, con las mismas reglas de acceso que el permiso `drive.file`: los tests nunca tocan Google de verdad. `conftest.py` tiene los pasos de una persona (`crear_familia`, `apuntar_cita`, `elegir_en_drive`, `cortar_red`…), para que cada test se lea como lo que hace.
+- Para los tests de navegador: `pip install pytest playwright` y `python3 -m playwright install chromium`.
+- GitHub los ejecuta en cada cambio (`.github/workflows/tests.yml`).
