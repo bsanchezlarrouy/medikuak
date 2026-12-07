@@ -4,6 +4,7 @@
 import { T } from './util.js';
 import { HOY } from './fechas.js';
 import { esEnlaceDrive } from './enlaces.js';
+import { tipoOk, MAX_MB } from './informes.js';
 
 /** Hay episodio: fijo, uno elegido o el nombre del nuevo. */
 const episodioOk = s => !!(s.ep || (s.d.persona && (s.d.ep !== '__new' || T(s.d.epNuevo))));
@@ -44,10 +45,16 @@ export const VALIDAR = {
     if (medicoNuevoSinNombre(s.d, 'medico')) return 'Escribe el nombre del médico';
     return '';
   },
+  /** Informe: con un archivo para subir (foto o PDF) o con un enlace de Drive (modo 'enlace'). */
   'form-doc'(s) {
+    const d = s.d, a = d.archivo;
     if (!episodioOk(s)) return SIN_EPISODIO;
-    if (!T(s.d.titulo)) return 'Pon un nombre al informe';
-    if (!esEnlaceDrive(s.d.url)) return 'Pega un enlace de Google Drive (empieza por https://drive.google.com/)';
+    if (!T(d.titulo)) return 'Pon un nombre al informe';
+    if (d.modo === 'enlace') return esEnlaceDrive(d.url) ? '' : 'Pega un enlace de Google Drive (empieza por https://drive.google.com/)';
+    if (s.subido) return '';
+    if (!a) return 'Haz una foto o elige el archivo del informe';
+    if (!tipoOk(a.type)) return 'El informe tiene que ser un PDF o una foto';
+    if (a.size > MAX_MB * 1e6) return `El archivo pesa más de ${MAX_MB} MB`;
     return '';
   },
   'form-episodio'(s) {

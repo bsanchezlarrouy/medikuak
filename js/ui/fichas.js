@@ -14,11 +14,14 @@ import { shareLink } from './compartir.js';
 /** Botones «Añadir a este episodio»: [formulario, texto, icono, estado, tipo]. */
 const ADD = [['visita', 'Consulta', 'med', 'hecha', ''], ['visita', 'Cita', 'cal', 'cita', ''], ['visita', 'Intervención', 'cut', 'cita', 'intervencion'], ['visita', 'Urgencias', 'warn', 'hecha', 'urgencias'], ['visita', 'Vacuna', 'syringe', 'cita', 'vacuna'], ['prueba', 'Prueba', 'flask', '', ''], ['prueba', 'Analítica', 'drop', '', 'analitica'], ['med', 'Fármaco', 'pill', '', ''], ['tarea', 'Tarea', 'task', '', ''], ['doc', 'Informe', 'doc', '', '']];
 /** Botones de «Añadir» (el +): lo mismo, más episodio, sin informe. */
-const NUEVO = [['visita', 'Consulta que ya fue', 'med', 'hecha', ''], ['visita', 'Cita', 'cal', 'cita', ''], ['visita', 'Intervención', 'cut', 'cita', 'intervencion'], ['visita', 'Urgencias', 'warn', 'hecha', 'urgencias'], ['visita', 'Vacuna', 'syringe', 'cita', 'vacuna'], ['prueba', 'Prueba', 'flask', '', ''], ['prueba', 'Analítica', 'drop', '', 'analitica'], ['tarea', 'Tarea', 'task', '', ''], ['med', 'Medica­mento', 'pill', '', ''], ['episodio', 'Episodio', 'doc', '', '']];
+const NUEVO = [['visita', 'Consulta que ya fue', 'med', 'hecha', ''], ['visita', 'Cita', 'cal', 'cita', ''], ['visita', 'Intervención', 'cut', 'cita', 'intervencion'], ['visita', 'Urgencias', 'warn', 'hecha', 'urgencias'], ['visita', 'Vacuna', 'syringe', 'cita', 'vacuna'], ['prueba', 'Prueba', 'flask', '', ''], ['prueba', 'Analítica', 'drop', '', 'analitica'], ['tarea', 'Tarea', 'task', '', ''], ['med', 'Medica­mento', 'pill', '', ''], ['doc', 'Informe', 'doc', '', ''], ['episodio', 'Episodio', 'doc', '', '']];
 const gbtns = (l, ep) => `<div class="grid4">${l.map(([f, txt, i, est, tp]) => `<button class="gbtn" data-a="form" data-f="${f}"${ep ? ` data-ep="${ep}"` : ''} data-estado="${est}" data-tipo="${tp}">${ic(i, 22)}${txt}</button>`).join('')}</div>`;
 
 /** Estados de una prueba, en orden. */
 export const PST = [['pedida', 'Pedida'], ['citada', 'Citada'], ['hecha', 'Hecha'], ['resultado', 'Resultado']];
+
+/** Fila de un informe: se abre en Google Drive. */
+const informeRow = d => { const x = d.prueba && get('pruebas', d.prueba); return `<a class="li" href="${esc(d.url)}" target="_blank" rel="noopener">${ic('doc', 20)}<div><p class="t">${esc(d.titulo)}</p><p class="s">${esc(fshort(d.fecha))}${x ? ' · ' + esc(x.nombre) : ''} · se abre en Google Drive</p></div>${ic('ext', 18)}</a>`; };
 
 const calBtn = c => c ? `<a class="b2" href="${esc(gcal(c))}" target="_blank" rel="noopener">${ic('cal', 18)} Añadir a Google Calendar</a>` : '';
 
@@ -84,7 +87,7 @@ ${abierto && e.prev && !next.length ? `<div class="next ${e.prev < HOY ? 'late' 
 ${abierto ? `<section class="sec"><h3>Añadir a este episodio</h3>${gbtns(ADD, e.id)}</section>` : ''}
 <section class="sec"><h3>Historia</h3><div class="hist">${historia(e).map(h => h[1]).join('')}</div></section>
 ${rs.length ? `<section class="sec"><h3>Medicación</h3><div class="list">${rs.map(medRow).join('')}</div></section>` : ''}
-${ds.length ? `<section class="sec"><h3>Informes</h3><div class="list">${ds.map(d => `<a class="li" href="${esc(d.url)}" target="_blank" rel="noopener">${ic('doc', 20)}<div><p class="t">${esc(d.titulo)}</p><p class="s">${esc(fshort(d.fecha))} · se abre en Google Drive</p></div>${ic('ext', 18)}</a>`).join('')}</div></section>` : ''}
+${ds.length ? `<section class="sec"><h3>Informes</h3><div class="list">${ds.map(informeRow).join('')}</div></section>` : ''}
 <div class="foot">${metaLine(e)}<button class="b2" data-a="form" data-f="episodio" data-id="${e.id}">Editar episodio</button>
 <button class="b2" data-a="${abierto ? 'cerrarEp' : 'abrirEp'}" data-id="${e.id}">${abierto ? 'Cerrar este episodio' : 'Reabrir este episodio'}</button>${privBtn('episodios', e)}</div>` };
 };
@@ -108,7 +111,7 @@ ${telLink(m)}<button class="b2" data-a="form" data-f="visita" data-id="${v.id}">
 /** La ficha de una prueba es también su formulario: el borrador s.d se rellena al abrirla. */
 FICHAS.pruebas = s => {
   const x = get('pruebas', s.id); if (!x) return null;
-  const d = s.d, i = PST.findIndex(a => a[0] === x.estado), c = citas().find(y => y.id === x.id);
+  const d = s.d, i = PST.findIndex(a => a[0] === x.estado), c = citas().find(y => y.id === x.id), informes = live('docs').filter(y => y.prueba === x.id);
   const pedida = x.esperando
     ? `<div class="next soft">${ic('phone', 18)} La pediste ${esc(rel(x.esperando))}. Esperando que llamen.</div>`
     : `<button class="choice" data-a="pespera" data-id="${x.id}">${ic('phone', 28)}<span><span class="t">La he pedido, me llamarán</span><br><span class="s">Pasa a «Esperando que te llamen». No cuenta como atrasado.</span></span></button>`;
@@ -117,6 +120,7 @@ FICHAS.pruebas = s => {
 ${x.estado !== 'pedida' ? `<div class="two">${inp(d, 'fecha', 'Fecha', 'date')}${inp(d, 'hora', 'Hora', 'time')}</div>${sel(d, 'red', 'Dónde: red de salud', redOpts())}${lugares(d, 'Hospital universitario', 'Centro')}` : `${pedida}<p class="hint">Cuando te den cita, pulsa «Citada» y apunta fecha, hora y lugar.</p>`}
 ${x.estado === 'citada' ? ta(d, 'prep', 'Preparación', 'Ayunas, llegar antes…') : ''}
 ${x.estado === 'hecha' || x.estado === 'resultado' ? ta(d, 'res', 'Resultado', 'Qué dice el informe') : ''}
+${x.estado === 'hecha' || x.estado === 'resultado' || informes.length ? `<section class="sec"><h3>Informes</h3>${informes.length ? `<div class="list">${informes.map(informeRow).join('')}</div>` : ''}<button class="b2" data-a="form" data-f="doc" data-ep="${x.ep}" data-prueba="${x.id}">${ic('doc', 18)} Subir informe</button></section>` : ''}
 ${errP(s)}
 <div class="foot">${x.estado !== 'pedida' ? '<button class="b1" data-a="save">Guardar</button>' : ''}
 ${calBtn(c)}

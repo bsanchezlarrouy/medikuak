@@ -6,7 +6,7 @@ import { HOY } from './fechas.js';
 import { D, C, S, auth, saveC, stamp } from './estado.js';
 import { get, raw, hayPin, locked, pinGuardado } from './datos.js';
 import { write, LECTOR, relock, unlock } from './acciones.js';
-import { saveForm, draftPrueba } from './guardar.js';
+import { saveForm, draftPrueba, guardarInforme } from './guardar.js';
 import { pinOk, pinNuevo, pinValido } from './pin.js';
 import { signIn, revocar } from './google/auth.js';
 import { openPicker } from './google/picker.js';
@@ -56,7 +56,7 @@ const ACCIONES = {
     if (soloLectura()) return;
     if (top && top.t === 'nuevo') S.sheets.pop();
     const ds = el.dataset;
-    abrir({ t: 'form-' + ds.f, id: ds.id, ep: ds.ep || '', estado: ds.estado || '', tipo: ds.tipo || '', persona: ds.persona || '' });
+    abrir({ t: 'form-' + ds.f, id: ds.id, ep: ds.ep || '', estado: ds.estado || '', tipo: ds.tipo || '', persona: ds.persona || '', prueba: ds.prueba || '' });
   },
   /** Botón de opción en un formulario: guarda el valor en el borrador y repinta. */
   dset(el, top) {
@@ -67,7 +67,7 @@ const ACCIONES = {
     if (n === 'persona' || (n === 'tipo' && top.t === 'form-visita' && !top.ep && !top.id)) delete d.ep;
     top.err = ''; renderSheets();
   },
-  save(el, top) { saveForm(top); },
+  save(el, top) { if (top.t === 'form-doc' && top.d.modo !== 'enlace') guardarInforme(top); else saveForm(top); },
   undo() { const u = S.toast && S.toast.undo; S.toast = null; if (u) u(); else renderToast(); },
 
   /* ---------- tareas, visitas y pruebas ---------- */
@@ -175,10 +175,12 @@ function onField(ev) {
   if (!top || !t.name || !t.closest('.sheet')) return;
   if (t.type === 'file') {
     if (ev.type !== 'change' || !t.files[0]) return;
+    if (t.name === 'archivo') { top.d.archivo = t.files[0]; top.err = ''; renderSheets(); return; }   // informe: se sube al guardar
     toLogo(t.files[0]).then(u => { top.d.logo = u; renderSheets(); }, () => { top.err = 'No se pudo leer esa imagen. Prueba con un PNG o JPG.'; renderSheets(); });
     return;
   }
   top.d[t.name] = t.value;
+  if (top.t === 'form-doc' && t.name === 'titulo') top.d.tituloTocado = '1';   // deja de proponer el nombre
   if (top.err) { top.err = ''; const e = t.closest('.sheet').querySelector('.ferr'); if (e) e.remove(); }
   if (ev.type === 'change' && t.dataset.rr) renderSheets();
 }

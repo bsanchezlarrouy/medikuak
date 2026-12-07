@@ -41,6 +41,8 @@ class GoogleFalso:
         self.permisos = set()  # (email, id): la app puede abrirla con esa cuenta
         self.roles = {}       # (email, id) -> 'owner' | 'writer' | 'reader'
         self.drive_activada = True
+        self.archivos = {}    # id -> carpetas y archivos subidos: {'name', 'mimeType', 'parents', 'owner', 'bytes', 'permisos'}
+        self._subidas = {}    # subidas reanudables a medias: upload_id -> metadatos
         self._n = 0
 
     # ---------- para los tests ----------
@@ -64,6 +66,17 @@ class GoogleFalso:
     def vivas(self, pestana, hoja=None):
         return [f for f in self.filas(pestana, hoja) if f.get('Borrado') != 'sí']
 
+    def subidos(self):
+        """Archivos subidos (no carpetas), con el nombre de su carpeta."""
+        return [dict(a, carpeta=self.archivos[a['parents'][0]]['name']) for a in self.archivos.values() if a['mimeType'] != 'application/vnd.google-apps.folder']
+
+    def carpeta(self, nombre='Medikuak · Informes'):
+        return next(a for a in self.archivos.values() if a['name'] == nombre)
+
+    def _nuevo_id(self, prefijo):
+        self._n += 1
+        return '%s%05dxxxxxxxxxxxxxxxxxxxxxx' % (prefijo, self._n)
+
     # ---------- rutas para un contexto de navegador ----------
     def conectar(self, ctx, movil):
         """movil: objeto con .email (cuenta que «elige» en Google) y .sin_red (bool)."""
@@ -85,20 +98,84 @@ class GoogleFalso:
         def drive(route):
             if movil.sin_red:
                 return route.abort()
-            e = _email(route.request)
             if not self.drive_activada:
                 return _json(route, {'error': {'code': 403}}, 403)
-            _json(route, {'files': [{'id': i, 'name': h['title'], 'modifiedTime': '2026-11-25T10:00:00Z',
-                                     'ownedByMe': self.roles.get((e, i)) == 'owner', 'owners': [{'displayName': 'Ana'}]}
-                                    for i, h in self.hojas.items() if (e, i) in self.permisos]})
+            self._drive(route)
+
+        def subida(route):
+            if movil.sin_red:
+                return route.abort()
+            self._subida(route)
 
         ctx.route('https://accounts.google.com/**', oauth)
         ctx.route('https://openidconnect.googleapis.com/**', userinfo)
         ctx.route('https://sheets.googleapis.com/**', sheets)
         ctx.route('https://www.googleapis.com/drive/**', drive)
+        ctx.route('https://www.googleapis.com/upload/**', subida)
         ctx.route('https://apis.google.com/**', lambda r: r.fulfill(content_type='text/javascript', body=PICKER_JS))
         ctx.route('https://oauth2.googleapis.com/**', lambda r: _json(r, {}))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+
+    # ---------- Drive: buscar hojas, carpeta de informes, permisos y subidas ----------
+    def _drive(self, route):
+        req = route.request
+        email = _email(req)
+        url = up.urlparse(req.url)
+        body = json.loads(req.post_data) if req.post_data else None
+        partes = url.path.split('/')[4:]          # /drive/v3/files[/id[/permissions]]
+
+        if not partes and req.method == 'GET':
+            q = up.parse_qs(url.query).get('q', [''])[0]
+            if 'folder' in q:                      # carpeta de informes de esta cuenta, creada por la app
+                return _json(route, {'files': [{'id': i} for i, a in self.archivos.items()
+                                               if a['mimeType'].endswith('folder') and a['owner'] == email and (email, i) in self.permisos and a['name'] in q]})
+            return _json(route, {'files': [{'id': i, 'name': h['title'], 'modifiedTime': '2026-11-25T10:00:00Z',
+                                            'ownedByMe': self.roles.get((email, i)) == 'owner', 'owners': [{'displayName': 'Ana'}]}
+                                           for i, h in self.hojas.items() if (email, i) in self.permisos]})
+        if not partes and req.method == 'POST':    # crear la carpeta
+            fid = self._nuevo_id('CARP')
+            self.archivos[fid] = {'name': body['name'], 'mimeType': body['mimeType'], 'parents': [], 'owner': email, 'bytes': 0,
+                                  'permisos': [{'type': 'user', 'role': 'owner', 'emailAddress': email}]}
+            self.permisos.add((email, fid))
+            return _json(route, {'id': fid})
+
+        fid = partes[0]
+        if (email, fid) not in self.permisos:      # drive.file: solo lo que la app creó o se eligió
+            return _json(route, {'error': {'code': 404}}, 404)
+        if partes[1:] == ['permissions'] and req.method == 'GET':
+            if fid in self.hojas:
+                perms = [{'type': 'user', 'role': r, 'emailAddress': e} for (e, h), r in self.roles.items() if h == fid]
+            else:
+                perms = self.archivos[fid]['permisos']
+            return _json(route, {'permissions': perms})
+        if partes[1:] == ['permissions'] and req.method == 'POST':
+            if self.archivos[fid]['owner'] != email:
+                return _json(route, {'error': {'code': 403}}, 403)
+            self.archivos[fid]['permisos'].append(body)
+            return _json(route, {'id': 'perm'})
+        _json(route, {'error': {'code': 400}}, 400)
+
+    def _subida(self, route):
+        req = route.request
+        email = _email(req)
+        q = up.parse_qs(up.urlparse(req.url).query)
+        if req.method == 'POST' and q.get('uploadType') == ['resumable']:
+            meta = json.loads(req.post_data)
+            if (email, meta['parents'][0]) not in self.permisos:
+                return _json(route, {'error': {'code': 404}}, 404)
+            uid = 'sub%d' % len(self._subidas)
+            self._subidas[uid] = dict(meta, owner=email)
+            return route.fulfill(status=200, body='', headers={
+                'Location': 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=' + uid,
+                'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Location'})
+        if req.method == 'PUT' and 'upload_id' in q:
+            meta = self._subidas.pop(q['upload_id'][0])
+            fid = self._nuevo_id('ARCH')
+            self.archivos[fid] = {'name': meta['name'], 'mimeType': meta['mimeType'], 'parents': meta['parents'], 'owner': meta['owner'],
+                                  'bytes': len(req.post_data_buffer or b''), 'permisos': [{'type': 'user', 'role': 'owner', 'emailAddress': meta['owner']}]}
+            self.permisos.add((meta['owner'], fid))
+            return _json(route, {'id': fid, 'webViewLink': f'https://drive.google.com/file/d/{fid}/view'})
+        _json(route, {'error': {'code': 400}}, 400)
 
     # ---------- Sheets ----------
     def _acceso(self, route, email, hid, escribir):
@@ -131,8 +208,7 @@ class GoogleFalso:
             return _json(route, {})
 
         if url.path == '/v4/spreadsheets' and req.method == 'POST':
-            self._n += 1
-            hid = 'HOJA%05dxxxxxxxxxxxxxxxxxxxxxx' % self._n
+            hid = self._nuevo_id('HOJA')
             self.hojas[hid] = {'title': body['properties']['title'], 'tabs': {s['properties']['title']: [] for s in body['sheets']}}
             self.permisos.add((email, hid))
             self.roles[(email, hid)] = 'owner'

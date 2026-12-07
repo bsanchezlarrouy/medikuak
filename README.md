@@ -62,7 +62,8 @@ Si alguien nuevo tiene que entrar, añade su correo en *Test users* y comparte c
 - **Cerrar sesión** (en Más) revoca el permiso de Google y borra la copia de ese móvil. La hoja no se toca.
 - Cada sesión de Google dura una hora. Al caducar, la app intenta renovarla sola; si no puede, el aviso de arriba dice «toca para entrar».
 - Las columnas «(id)» de la hoja enlazan con otras pestañas. Se puede leer y corregir texto en la hoja, pero no cambies los ids ni la columna «Logo (no tocar)».
-- Los informes se guardan como enlace de Google Drive. Cada persona los abre con sus propios permisos de Drive.
+- **Informes:** desde una prueba («Subir informe») o desde «Añadir → Informe» se hace una foto o se elige un PDF (hasta 50 MB) y la app lo sube a la carpeta «Medikuak · Informes» del Drive de quien lo sube. Propone el nombre «fecha episodio - prueba» (por ejemplo «2026-12-07 Dolor de rodilla - Resonancia.pdf»), que se puede cambiar. La carpeta se comparte, solo para ver y sin enviar correos, con quien tenga la hoja; quien se una después recibe acceso a la carpeta la próxima vez que alguien suba un informe. La hoja guarda solo el enlace. Hace falta conexión para subir; si el archivo ya está en Drive, se puede pegar su enlace.
+- Como con la hoja, el PIN no oculta los informes en Drive: quien tenga la hoja compartida puede abrir la carpeta de informes desde Google Drive.
 
 ## Desarrollo
 

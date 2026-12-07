@@ -2,7 +2,11 @@
    Lo que se teclea va al borrador s.d; guardar.js lo valida y lo guarda. */
 
 import { esc } from '../util.js';
-import { live, redOpts } from '../datos.js';
+import { ic } from '../iconos.js';
+import { fshort } from '../fechas.js';
+import { nombreInforme, tamano, ACEPTA } from '../informes.js';
+import { CARPETA } from '../google/drive.js';
+import { live, get, epi, redOpts } from '../datos.js';
 import { esLogo } from '../enlaces.js';
 import { inp, sel, ta, seg, errP, saveBtn, lugares, epField, medField } from './campos.js';
 
@@ -61,8 +65,25 @@ FORMS['form-med'] = s => {
 <div class="two">${inp(d, 'ini', 'Desde', 'date')}${inp(d, 'fin', 'Hasta (vacío si sigue)', 'date')}</div>${errP(s)}${saveBtn()}${s.id ? `<div class="foot"><button class="b2 danger" data-a="borrar" data-k="med" data-id="${s.id}">Borrar medicamento</button></div>` : ''}` };
 };
 
-FORMS['form-doc'] = s => ({ title: 'Añadir informe', body: `${epField(s)}${inp(s.d, 'titulo', 'Nombre', 'text', 'Informe de la resonancia')}${inp(s.d, 'url', 'Enlace de Google Drive', 'url', 'https://drive.google.com/…')}
-<p class="hint">Sube el PDF o la foto a Drive y pega aquí su enlace. El informe se abre con los permisos de Drive de cada uno: la app no lo guarda ni lo ve.</p>${errP(s)}${saveBtn()}` });
+/** Informe: se sube una foto o un PDF a Drive (o se pega un enlace). El nombre del archivo
+    se propone con la fecha, el episodio y la prueba, hasta que la persona lo cambia a mano. */
+FORMS['form-doc'] = s => {
+  const d = s.d, campoEp = epField(s), ep = s.ep || (d.ep !== '__new' ? d.ep : '');
+  const pruebas = live('pruebas').filter(x => x.ep === ep).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  if (d.prueba && !pruebas.some(x => x.id === d.prueba)) d.prueba = '';
+  if (!d.tituloTocado) d.titulo = nombreInforme({ fecha: d.fecha, episodio: ep ? epi(ep)?.titulo : d.epNuevo, prueba: get('pruebas', d.prueba)?.nombre });
+  const subir = d.modo !== 'enlace', a = d.archivo;
+  return { title: 'Añadir informe', body: `${campoEp}
+${pruebas.length ? sel(d, 'prueba', '¿De qué prueba?', [['', 'Ninguna en concreto']].concat(pruebas.map(x => [x.id, x.nombre + (x.fecha ? ' · ' + fshort(x.fecha) : '')]))) : ''}
+<label class="f"><span>Fecha del informe</span><input name="fecha" type="date" value="${esc(d.fecha || '')}" data-rr="1"></label>
+${seg(d, 'modo', 'El informe', [['subir', 'Subir foto o PDF'], ['enlace', 'Ya está en Drive']])}
+${subir ? `<label class="b2 filebtn" style="cursor:pointer;position:relative">${ic('doc', 18)} ${a ? 'Cambiar archivo' : 'Hacer foto o elegir archivo'}<input type="file" name="archivo" accept="${ACEPTA}" style="position:absolute;opacity:0;width:1px;height:1px"></label>
+${a ? `<p class="fixed">${esc(a.name)} · ${esc(tamano(a.size))}</p>` : ''}` : inp(d, 'url', 'Enlace de Google Drive', 'url', 'https://drive.google.com/…')}
+<label class="f"><span>Nombre${subir ? ' del archivo en Drive' : ''}</span><input name="titulo" type="text" value="${esc(d.titulo || '')}"></label>
+<p class="hint">${d.tituloTocado ? '<button type="button" class="linkb" data-a="dset" data-n="tituloTocado" data-v="">Volver al nombre propuesto</button>' : 'Propuesto con la fecha, el episodio y la prueba. Puedes cambiarlo.'}</p>
+${subir ? `<p class="hint">Se guarda en tu Drive, en la carpeta «${CARPETA}», que se comparte (solo para ver) con quien tenga la hoja.</p>` : '<p class="hint">Se abre con los permisos de Drive de cada uno: compártelo con quien deba verlo.</p>'}
+${errP(s)}<div class="foot"><button class="b1" data-a="save"${s.subiendo ? ' disabled' : ''}>${s.subiendo ? 'Subiendo…' : subir ? 'Subir y guardar' : 'Guardar'}</button></div>` };
+};
 
 FORMS['form-episodio'] = s => {
   const d = s.d;

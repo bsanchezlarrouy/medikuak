@@ -29,8 +29,8 @@ describe('Validar otros formularios', () => {
     assert.equal(validar(p({ tipo: 'analitica', nombre: '' })), '');
     assert.equal(validar(p({ tipo: '', nombre: '' })), 'Escribe qué prueba es');
   });
-  test('un informe tiene que ser un enlace de Drive', () => {
-    const s = { t: 'form-doc', ep: 'rodilla', d: { titulo: 'Informe', url: 'https://example.com' } };
+  test('un informe que ya está en Drive tiene que ser un enlace de Drive', () => {
+    const s = { t: 'form-doc', ep: 'rodilla', d: { modo: 'enlace', titulo: 'Informe', url: 'https://example.com' } };
     assert.match(validar(s), /enlace de Google Drive/);
   });
   test('un médico necesita nombre y especialidad', () => {

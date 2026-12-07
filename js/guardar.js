@@ -3,9 +3,11 @@
 
 import { uid, lines, T } from './util.js';
 import { HOY, fshort } from './fechas.js';
-import { D, S, ui, stamp } from './estado.js';
+import { D, C, S, ui, stamp } from './estado.js';
 import { get, live, epi, esCita } from './datos.js';
-import { write } from './acciones.js';
+import { write, LECTOR } from './acciones.js';
+import { extension } from './informes.js';
+import { subirInforme } from './google/drive.js';
 import { validar } from './validacion.js';
 
 /** Borrador con el que se abre un formulario: lo del registro al editar, o valores por defecto. */
@@ -31,6 +33,11 @@ export function initDraft(s) {
   }
   if (f === 'medico' && s.id) { const m = get('medicos', s.id); Object.assign(d, { nombre: m.nombre, esp: m.esp, tel: m.tel, notas: m.notas }); }
   if (f === 'persona' && s.id) d.nombre = get('personas', s.id).nombre;
+  if (f === 'doc') {
+    // desde una prueba: esa prueba y, si ya se hizo, su fecha
+    const x = s.prueba && get('pruebas', s.prueba);
+    Object.assign(d, { modo: 'subir', prueba: x ? x.id : '', fecha: x && x.fecha && x.fecha <= HOY ? x.fecha : HOY });
+  }
   return d;
 }
 
@@ -107,8 +114,8 @@ const GUARDAR = {
     }];
   },
   'form-doc'(s) {
-    const d = s.d;
-    return ['Informe añadido', () => nuevo('docs', { ep: mkEp(s), vis: '', titulo: T(d.titulo), url: T(d.url), fecha: HOY })];
+    const d = s.d, enlace = d.modo === 'enlace';
+    return [enlace ? 'Informe añadido' : 'Informe subido', () => nuevo('docs', { ep: mkEp(s), vis: '', titulo: T(d.titulo), url: enlace ? T(d.url) : s.subido, fecha: d.fecha || HOY, prueba: d.prueba || '' })];
   },
   'form-episodio'(s) {
     const d = s.d, o = { persona: d.persona, titulo: T(d.titulo), prev: d.prev || '', notas: T(d.notas) };
@@ -134,6 +141,28 @@ export function saveForm(s) {
   const err = validar(s, s.t === 'pruebas' ? get('pruebas', s.id)?.estado : undefined);
   if (err) { s.err = err; ui.renderSheets(); return false; }
   const [msg, cambio] = GUARDAR[s.t](s);
-  S.sheets.pop();
+  S.sheets = S.sheets.filter(x => x !== s);
   return write(cambio, msg);
+}
+
+/** Informe con archivo: primero se sube a Drive y, si sale bien, se guarda como los demás. */
+export async function guardarInforme(s) {
+  if (s.subiendo) return false;
+  if (C.lector) { ui.toast(LECTOR); return false; }
+  const fallo = m => { s.subiendo = false; s.err = m; ui.renderSheets(); return false; };
+  const err = validar(s);
+  if (err) return fallo(err);
+  if (!s.subido) {
+    if (navigator.onLine === false) return fallo('Sin conexión: para subir el informe hace falta internet. Si ya está en Drive, elige «Ya está en Drive» y pega el enlace.');
+    s.subiendo = true; s.err = ''; ui.renderSheets();
+    const a = s.d.archivo;
+    try {
+      const r = await subirInforme(a, T(s.d.titulo) + extension(a.name, a.type), C.sheetId);
+      s.subido = r.url; s.compartido = r.compartido;
+    } catch (e) { return fallo(e.message || 'No se ha podido subir el informe.'); }
+    s.subiendo = false;
+  }
+  const ok = saveForm(s);   // aunque se haya cerrado la ficha mientras subía
+  if (ok && s.compartido === false) ui.toast('Informe subido, pero no se ha podido compartir: de momento solo lo ves tú.');
+  return ok;
 }

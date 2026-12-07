@@ -16,18 +16,21 @@ export function apiMsg(status, write) {
   return 'Google ha respondido con un error (' + status + ').';
 }
 
-/** Petición JSON autenticada. Lanza ApiError si no hay sesión, no hay red o Google responde con error. */
-export async function api(url, { method = 'GET', body } = {}, write = false) {
+/** Petición autenticada sin interpretar la respuesta (para subir archivos).
+    Lanza ApiError si no hay sesión, no hay red o Google responde con error. */
+export async function peticion(url, { method = 'GET', headers = {}, body } = {}, write = false, mensaje = apiMsg) {
   if (!tokenOk()) throw new ApiError(401, apiMsg(401));
   let r;
   try {
-    r = await fetch(url, {
-      method, cache: 'no-store',
-      headers: Object.assign({ Authorization: 'Bearer ' + auth.token }, body ? { 'Content-Type': 'application/json' } : {}),
-      body: body ? JSON.stringify(body) : undefined
-    });
-  } catch (e) { throw new ApiError(0, apiMsg(0)); }
+    r = await fetch(url, { method, cache: 'no-store', headers: Object.assign({ Authorization: 'Bearer ' + auth.token }, headers), body });
+  } catch (e) { throw new ApiError(0, mensaje(0)); }
   if (r.status === 401) { auth.exp = 0; saveAuth(); }
-  if (!r.ok) throw new ApiError(r.status, apiMsg(r.status, write), write);
+  if (!r.ok) throw new ApiError(r.status, r.status === 401 ? apiMsg(401) : mensaje(r.status, write), write);
+  return r;
+}
+
+/** Petición JSON autenticada. */
+export async function api(url, { method = 'GET', body } = {}, write = false, mensaje = apiMsg) {
+  const r = await peticion(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }, write, mensaje);
   return r.status === 204 ? null : r.json();
 }

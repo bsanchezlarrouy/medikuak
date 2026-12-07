@@ -14,7 +14,7 @@ export const TABLAS = {
   pruebas: ['Pruebas', [['ep', 'Episodio (id)'], ['vis', 'Visita (id)'], ['tipo', 'Tipo'], ['nombre', 'Prueba'], ['estado', 'Estado'], ['esperando', 'Pedida el', 'd'], ['red', 'Red (id)'], ['fecha', 'Fecha', 'd'], ['hora', 'Hora'], ['lugar', 'Lugar'], ['lugar2', 'Dónde (detalle)'], ['prep', 'Preparación'], ['res', 'Resultado']]],
   med: ['Medicacion', [['ep', 'Episodio (id)'], ['vis', 'Visita (id)'], ['medico', 'Médico (id)'], ['farmaco', 'Fármaco'], ['pauta', 'Pauta'], ['ini', 'Inicio', 'd'], ['fin', 'Fin', 'd']]],
   tareas: ['Tareas', [['ep', 'Episodio (id)'], ['vis', 'Visita (id)'], ['texto', 'Tarea'], ['tipo', 'Tipo'], ['med', 'Médico (id)'], ['esperando', 'Pedida el', 'd'], ['hecha', 'Hecha', 'b'], ['cita', 'Cita (id)']]],
-  docs: ['Informes', [['ep', 'Episodio (id)'], ['vis', 'Visita (id)'], ['titulo', 'Título'], ['url', 'Enlace'], ['fecha', 'Fecha', 'd']]],
+  docs: ['Informes', [['ep', 'Episodio (id)'], ['vis', 'Visita (id)'], ['titulo', 'Título'], ['url', 'Enlace'], ['fecha', 'Fecha', 'd'], ['prueba', 'Prueba (id)']]],
   ajustes: ['Ajustes', [['valor', 'Valor']]]
 };
 export const KEYS = Object.keys(TABLAS);
