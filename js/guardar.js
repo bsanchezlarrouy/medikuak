@@ -4,9 +4,9 @@
 import { uid, lines, T } from './util.js';
 import { HOY, fshort } from './fechas.js';
 import { D, C, S, ui, stamp } from './estado.js';
-import { get, live, epi, esCita } from './datos.js';
+import { get, live, epi, medi, esCita } from './datos.js';
 import { write, LECTOR } from './acciones.js';
-import { extension } from './informes.js';
+import { extension, nombreInforme, queInforme } from './informes.js';
 import { subirInforme } from './google/drive.js';
 import { validar } from './validacion.js';
 
@@ -16,7 +16,7 @@ export function initDraft(s) {
   if (f === 'visita') {
     if (s.id) {
       const v = get('visitas', s.id);
-      Object.assign(d, { tipo: v.tipo || '', red: v.red || '', lugar: v.lugar || '', lugar2: v.lugar2 || '', vacuna: v.vacuna || '', dosis: v.dosis || '', estado: v.estado, ep: v.ep, persona: epi(v.ep)?.persona, med: v.med, fecha: v.fecha, hora: v.hora, prep: v.prep || '', dijo: v.dijo });
+      Object.assign(d, { fin: v.fin || '', tipo: v.tipo || '', red: v.red || '', lugar: v.lugar || '', lugar2: v.lugar2 || '', vacuna: v.vacuna || '', dosis: v.dosis || '', estado: v.estado, ep: v.ep, persona: epi(v.ep)?.persona, med: v.med, fecha: v.fecha, hora: v.hora, prep: v.prep || '', dijo: v.dijo });
     } else {
       d.tipo = s.tipo || ''; d.estado = s.estado || 'hecha'; d.fecha = d.estado === 'hecha' ? HOY : ''; d.hora = '';
       // en un episodio, se propone el médico de la última visita
@@ -35,8 +35,9 @@ export function initDraft(s) {
   if (f === 'persona' && s.id) d.nombre = get('personas', s.id).nombre;
   if (f === 'doc') {
     // desde una prueba: esa prueba y, si ya se hizo, su fecha
-    const x = s.prueba && get('pruebas', s.prueba);
-    Object.assign(d, { modo: 'subir', prueba: x ? x.id : '', fecha: x && x.fecha && x.fecha <= HOY ? x.fecha : HOY });
+    const x = s.prueba && get('pruebas', s.prueba), v = s.vis && get('visitas', s.vis);
+    const fecha = v ? v.fin || v.fecha : x && x.fecha;   // la del alta, la de la visita o la de la prueba
+    Object.assign(d, { modo: 'subir', prueba: x ? x.id : '', fecha: fecha && fecha <= HOY ? fecha : HOY });
   }
   return d;
 }
@@ -75,14 +76,19 @@ const GUARDAR = {
   },
   'form-visita'(s) {
     const d = s.d, vac = d.tipo === 'vacuna', hecha = d.estado === 'hecha';
-    const msg = s.id ? 'Guardado' : s.fromTask ? 'Cita apuntada y tarea cerrada'
+    const msg = (s.id ? 'Guardado' : s.fromTask ? 'Cita apuntada y tarea cerrada'
       : vac ? (d.estado === 'cita' ? 'Cita de vacuna apuntada' : 'Vacuna apuntada')
-        : d.tipo === 'urgencias' ? 'Urgencias guardadas' : d.tipo === 'intervencion' ? 'Intervención apuntada' : d.estado === 'cita' ? 'Cita apuntada' : 'Consulta guardada';
+        : d.tipo === 'urgencias' ? 'Urgencias guardadas' : d.tipo === 'ingreso' ? (d.estado === 'cita' ? 'Ingreso programado apuntado' : d.fin ? 'Ingreso y alta guardados' : 'Ingreso apuntado')
+          : d.tipo === 'intervencion' ? 'Intervención apuntada' : d.estado === 'cita' ? 'Cita apuntada' : 'Consulta guardada') + (s.subido ? ', con su informe' : '');
     return [msg, () => {
       const ep = mkEp(s), m = mkMed(d, 'med');
-      const campos = { ep, tipo: d.tipo || '', med: m, red: d.red || '', lugar: T(d.lugar), lugar2: T(d.lugar2), vacuna: vac ? T(d.vacuna) : '', dosis: vac ? T(d.dosis) : '', fecha: d.fecha, hora: d.hora || '', estado: d.estado };
-      if (s.id) { cambiar(get('visitas', s.id), Object.assign(campos, { prep: d.tipo === 'intervencion' ? T(d.prep) : '', dijo: T(d.dijo) })); return; }
-      const v = nuevo('visitas', Object.assign(campos, { prep: d.tipo === 'intervencion' && d.estado === 'cita' ? T(d.prep) : '', dijo: hecha ? T(d.dijo) : '' }));
+      const conPrep = d.tipo === 'intervencion' || d.tipo === 'ingreso';
+      const campos = { ep, tipo: d.tipo || '', med: m, red: d.red || '', lugar: T(d.lugar), lugar2: T(d.lugar2), vacuna: vac ? T(d.vacuna) : '', dosis: vac ? T(d.dosis) : '', fecha: d.fecha, hora: d.hora || '', estado: d.estado, fin: d.tipo === 'ingreso' && hecha ? d.fin || '' : '' };
+      // el informe recién subido (de alta, de urgencias…) queda colgado de la visita
+      const informe = vis => s.subido && nuevo('docs', { ep, vis, titulo: nombreDelInforme(s), url: s.subido, fecha: d.fin || d.fecha, prueba: '' });
+      if (s.id) { cambiar(get('visitas', s.id), Object.assign(campos, { prep: conPrep ? T(d.prep) : '', dijo: T(d.dijo) })); informe(s.id); return; }
+      const v = nuevo('visitas', Object.assign(campos, { prep: conPrep && d.estado === 'cita' ? T(d.prep) : '', dijo: hecha ? T(d.dijo) : '' }));
+      informe(v.id);
       // lo que sale de la visita: siguiente dosis, pruebas pedidas, medicamento y tareas
       if (vac && hecha && d.proxDosis) nuevo('tareas', { ep, vis: v.id, texto: `Pedir cita: vacuna ${T(d.vacuna).toLowerCase()}, siguiente dosis (hacia ${fshort(d.proxDosis)})`, tipo: 'cita', med: '', esperando: '', hecha: false });
       if (hecha && !vac) {
@@ -115,7 +121,7 @@ const GUARDAR = {
   },
   'form-doc'(s) {
     const d = s.d, enlace = d.modo === 'enlace';
-    return [enlace ? 'Informe añadido' : 'Informe subido', () => nuevo('docs', { ep: mkEp(s), vis: '', titulo: T(d.titulo), url: enlace ? T(d.url) : s.subido, fecha: d.fecha || HOY, prueba: d.prueba || '' })];
+    return [enlace ? 'Informe añadido' : 'Informe subido', () => nuevo('docs', { ep: mkEp(s), vis: s.vis || '', titulo: T(d.titulo), url: enlace ? T(d.url) : s.subido, fecha: d.fecha || HOY, prueba: d.prueba || '' })];
   },
   'form-episodio'(s) {
     const d = s.d, o = { persona: d.persona, titulo: T(d.titulo), prev: d.prev || '', notas: T(d.notas) };
@@ -145,6 +151,15 @@ export function saveForm(s) {
   return write(cambio, msg);
 }
 
+/** Nombre (sin extensión) del informe que se sube: el escrito en el formulario de informe o,
+    en una visita, el propuesto con la fecha (de alta si la hay), el episodio y de qué es. */
+export function nombreDelInforme(s) {
+  const d = s.d;
+  if (s.t === 'form-doc') return T(d.titulo);
+  const ep = s.ep || d.ep, episodio = ep === '__new' ? T(d.epNuevo) : epi(ep)?.titulo;
+  return nombreInforme({ fecha: d.fin || d.fecha, episodio, prueba: queInforme(d, d.med === '__new' ? T(d.mEsp) : medi(d.med)?.esp) });
+}
+
 /** Informe con archivo: primero se sube a Drive y, si sale bien, se guarda como los demás. */
 export async function guardarInforme(s) {
   if (s.subiendo) return false;
@@ -153,11 +168,13 @@ export async function guardarInforme(s) {
   const err = validar(s);
   if (err) return fallo(err);
   if (!s.subido) {
-    if (navigator.onLine === false) return fallo('Sin conexión: para subir el informe hace falta internet. Si ya está en Drive, elige «Ya está en Drive» y pega el enlace.');
+    if (navigator.onLine === false) return fallo(s.t === 'form-doc'
+      ? 'Sin conexión: para subir el informe hace falta internet. Si ya está en Drive, elige «Ya está en Drive» y pega el enlace.'
+      : 'Sin conexión: para subir el informe hace falta internet. Quita el archivo para guardar sin él y adjúntalo luego desde la visita.');
     s.subiendo = true; s.err = ''; ui.renderSheets();
     const a = s.d.archivo;
     try {
-      const r = await subirInforme(a, T(s.d.titulo) + extension(a.name, a.type), C.sheetId);
+      const r = await subirInforme(a, nombreDelInforme(s) + extension(a.name, a.type), C.sheetId);
       s.subido = r.url; s.compartido = r.compartido;
     } catch (e) { return fallo(e.message || 'No se ha podido subir el informe.'); }
     s.subiendo = false;

@@ -17,7 +17,7 @@ export function badge(rid, big) {
   return `<span class="red ${esc(r.h)}${big ? ' big' : ''}">${esLogo(r.logo) ? `<img src="${r.logo}" alt="">` : `<b aria-hidden="true">${esc(r.nombre[0])}</b>`}${esc(r.nombre)}</span>`;
 }
 
-const TAGC = { 'Consulta': 'tv', 'Intervención': 'ti', 'Urgencias': 'tu', 'Vacuna': 'tvac', 'Prueba': '', 'Analítica': 'ta' };
+const TAGC = { 'Consulta': 'tv', 'Intervención': 'ti', 'Urgencias': 'tu', 'Ingreso': 'tin', 'Vacuna': 'tvac', 'Prueba': '', 'Analítica': 'ta' };
 /** Etiqueta de color del tipo de cita. */
 export const tagT = t => `<span class="tag ${TAGC[t] || ''}">${t}</span>`;
 

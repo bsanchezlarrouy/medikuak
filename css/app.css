@@ -207,3 +207,7 @@ h2,h3{margin:0}h3{font-size:18px}
 .note{margin:0 auto;padding:22px 18px 0;font-size:13px;color:var(--mute);text-align:center}
 .linkb{background:none;border:0;padding:0;color:var(--acc);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .filebtn{justify-content:center}
+.seg.tipos{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tag.tin{background:light-dark(#E3ECF7,#1E2D42);color:light-dark(#2C5282,#A9C6EE)}
+.ingr{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:16px;background:light-dark(#E3ECF7,#1E2D42)}
+.ingr .s{color:var(--mute)}

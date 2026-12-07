@@ -2,6 +2,7 @@
    «live» = lo que se puede enseñar ahora: sin borrados y, con lo privado oculto, sin lo privado. */
 
 import { D, C, S } from './estado.js';
+import { HOY } from './fechas.js';
 
 /* ---------- registros ---------- */
 /** Registro vivo por id, sea privado o no. */
@@ -37,7 +38,9 @@ export const live = k => { const lk = locked(); return D[k].filter(x => !x.borra
 export const fp = pid => !S.pf || pid === S.pf;
 
 /* ---------- tipos ---------- */
-export const TIPO_V = { '': 'Consulta', intervencion: 'Intervención', urgencias: 'Urgencias', vacuna: 'Vacuna' };
+export const TIPO_V = { '': 'Consulta', intervencion: 'Intervención', urgencias: 'Urgencias', ingreso: 'Ingreso', vacuna: 'Vacuna' };
+/** Tipos de visita que acaban con un informe de alta. */
+export const conAlta = v => v.tipo === 'urgencias' || v.tipo === 'ingreso';
 export const TIPO_P = { '': 'Prueba', analitica: 'Analítica' };
 export const tipoV = v => TIPO_V[v.tipo || ''] || 'Consulta';
 export const tipoP = x => TIPO_P[x.tipo || ''] || 'Prueba';
@@ -49,7 +52,7 @@ export const esCita = t => /^pedir (una )?(cita|revisi)/i.test(t);
 export function vTitulo(v) {
   const m = medi(v.med);
   if (v.tipo === 'vacuna') return 'Vacuna' + (v.vacuna ? ' · ' + v.vacuna : '') + (v.dosis ? ' (' + v.dosis + ')' : '');
-  if (v.tipo === 'urgencias') return 'Urgencias' + (v.lugar ? ' · ' + v.lugar : m ? ' · ' + m.nombre : '');
+  if (v.tipo === 'urgencias' || v.tipo === 'ingreso') return TIPO_V[v.tipo] + (v.lugar ? ' · ' + v.lugar : m ? ' · ' + m.nombre : '');
   return m ? `${m.esp} · ${m.nombre}` : 'Visita';
 }
 
@@ -67,6 +70,10 @@ export function citas() {
   }));
   return a.concat(b).sort((x, y) => (x.fecha + (x.hora || '')).localeCompare(y.fecha + (y.hora || '')));
 }
+
+/** Ingresos en curso: ya empezaron y todavía no tienen fecha de alta. */
+export const ingresados = () => live('visitas').filter(v => v.tipo === 'ingreso' && v.estado === 'hecha' && !v.fin && v.fecha <= HOY)
+  .sort((a, b) => a.fecha.localeCompare(b.fecha));
 
 /** Tareas de pedir cita que ya se pidieron: se espera a que llamen y nunca están atrasadas. */
 export const esperandoLlamada = t => t.tipo === 'cita' && !!t.esperando;

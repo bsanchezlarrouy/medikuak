@@ -2,7 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { TABLAS, KEYS, COLS, range, toRow, fromRow, headerIndex, leerTabla, filasTabla, fromDate, yes, sig } from '../../js/esquema.js';
 
-const visita = { id: 'v1', ep: 'e1', tipo: 'intervencion', med: 'm1', fecha: '2030-03-10', hora: '10:30', estado: 'cita', red: 'qui', lugar: 'Hospital', lugar2: 'Planta 3', vacuna: '', dosis: '', prep: 'Ayunas', dijo: '', act: Date.UTC(2026, 10, 1), por: 'Móvil Ana' };
+const visita = { id: 'v1', ep: 'e1', tipo: 'intervencion', med: 'm1', fecha: '2030-03-10', hora: '10:30', estado: 'cita', red: 'qui', lugar: 'Hospital', lugar2: 'Planta 3', vacuna: '', dosis: '', prep: 'Ayunas', dijo: '', fin: '', act: Date.UTC(2026, 10, 1), por: 'Móvil Ana' };
 
 describe('Esquema de la hoja', () => {
   test('cada tabla tiene una pestaña con nombre distinto', () => {

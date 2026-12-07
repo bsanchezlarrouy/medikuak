@@ -2,6 +2,8 @@
    y eventos.js escribe ahí lo que se teclea (por el atributo name). */
 
 import { esc } from '../util.js';
+import { ic } from '../iconos.js';
+import { ACEPTA, tamano } from '../informes.js';
 import { S } from '../estado.js';
 import { live, per, epi, usados } from '../datos.js';
 
@@ -18,7 +20,7 @@ export const ta = (d, n, l, ph = '') => `<label class="f"><span>${l}</span><text
 export const sel = (d, n, l, opts) => `<label class="f"><span>${l}</span><select name="${n}" data-rr="1">${opts.map(([v, t]) => `<option value="${esc(v)}"${d[n] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 
 /** Botones de opción única. */
-export const seg = (d, n, l, opts) => `<div class="f"><span>${l}</span><div class="seg" role="radiogroup" aria-label="${esc(l)}">${opts.map(([v, t]) => `<button type="button" role="radio" aria-checked="${d[n] === v}" data-a="dset" data-n="${n}" data-v="${v}">${esc(t)}</button>`).join('')}</div></div>`;
+export const seg = (d, n, l, opts, cls = '') => `<div class="f"><span>${l}</span><div class="seg${cls ? ' ' + cls : ''}" role="radiogroup" aria-label="${esc(l)}">${opts.map(([v, t]) => `<button type="button" role="radio" aria-checked="${d[n] === v}" data-a="dset" data-n="${n}" data-v="${v}">${esc(t)}</button>`).join('')}</div></div>`;
 
 export const errP = s => s.err ? `<p class="ferr">${esc(s.err)}</p>` : '';
 export const saveBtn = (l = 'Guardar') => `<div class="foot"><button class="b1" data-a="save">${l}</button></div>`;
@@ -48,3 +50,9 @@ export function medField(d, n, l, opcional) {
   return sel(d, n, l, (opcional ? [['', 'Sin médico']] : []).concat(ms.map(m => [m.id, `${m.nombre} · ${m.esp}`]), [['__new', '+ Médico nuevo…']]))
     + (d[n] === '__new' ? `<div class="two">${inp(d, 'mNombre', 'Nombre', 'text', 'Dra. García')}${inp(d, 'mEsp', 'Especialidad', 'text', 'Cardiología')}</div>` : '');
 }
+
+/** Archivo de informe (foto o PDF) que se sube a Drive al guardar. nombre: cómo se llamará en Drive. */
+export const campoArchivo = (d, l, nombre) => `<div class="f"><span>${l}</span>
+<label class="b2 filebtn" style="cursor:pointer;position:relative">${ic('doc', 18)} ${d.archivo ? 'Cambiar archivo' : 'Hacer foto o elegir archivo'}<input type="file" name="archivo" accept="${ACEPTA}" style="position:absolute;opacity:0;width:1px;height:1px"></label>
+${d.archivo ? `<p class="fixed">${esc(d.archivo.name)} · ${esc(tamano(d.archivo.size))}</p><button type="button" class="linkb" data-a="dset" data-n="archivo" data-v="">Quitar el archivo</button>` : ''}
+${nombre ? `<p class="hint">Se guardará en tu Drive como «${esc(nombre)}», en la carpeta de informes que se comparte con quien tenga la hoja.</p>` : ''}</div>`;

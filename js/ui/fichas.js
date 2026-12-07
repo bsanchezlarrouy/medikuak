@@ -3,18 +3,18 @@
 
 import { esc } from '../util.js';
 import { ic } from '../iconos.js';
-import { HOY, fshort, fdate, fmonth, rel } from '../fechas.js';
+import { HOY, fshort, fdate, fmonth, rel, diasEntre } from '../fechas.js';
 import { S } from '../estado.js';
-import { get, live, per, epi, medi, epPer, citas, tipoV, tipoP, vTitulo, redOpts } from '../datos.js';
+import { get, live, per, epi, medi, epPer, citas, tipoV, tipoP, vTitulo, redOpts, conAlta } from '../datos.js';
 import { gcal } from '../enlaces.js';
 import { av, badge, tagT, telLink, metaLine, rowCita, tareaRow, medRow, epCard, privBtn } from './componentes.js';
 import { fv, inp, sel, ta, errP, lugares } from './campos.js';
 import { shareLink } from './compartir.js';
 
 /** Botones «Añadir a este episodio»: [formulario, texto, icono, estado, tipo]. */
-const ADD = [['visita', 'Consulta', 'med', 'hecha', ''], ['visita', 'Cita', 'cal', 'cita', ''], ['visita', 'Intervención', 'cut', 'cita', 'intervencion'], ['visita', 'Urgencias', 'warn', 'hecha', 'urgencias'], ['visita', 'Vacuna', 'syringe', 'cita', 'vacuna'], ['prueba', 'Prueba', 'flask', '', ''], ['prueba', 'Analítica', 'drop', '', 'analitica'], ['med', 'Fármaco', 'pill', '', ''], ['tarea', 'Tarea', 'task', '', ''], ['doc', 'Informe', 'doc', '', '']];
+const ADD = [['visita', 'Consulta', 'med', 'hecha', ''], ['visita', 'Cita', 'cal', 'cita', ''], ['visita', 'Intervención', 'cut', 'cita', 'intervencion'], ['visita', 'Urgencias', 'warn', 'hecha', 'urgencias'], ['visita', 'Ingreso', 'bed', 'hecha', 'ingreso'], ['visita', 'Vacuna', 'syringe', 'cita', 'vacuna'], ['prueba', 'Prueba', 'flask', '', ''], ['prueba', 'Analítica', 'drop', '', 'analitica'], ['med', 'Fármaco', 'pill', '', ''], ['tarea', 'Tarea', 'task', '', ''], ['doc', 'Informe', 'doc', '', '']];
 /** Botones de «Añadir» (el +): lo mismo, más episodio, sin informe. */
-const NUEVO = [['visita', 'Consulta que ya fue', 'med', 'hecha', ''], ['visita', 'Cita', 'cal', 'cita', ''], ['visita', 'Intervención', 'cut', 'cita', 'intervencion'], ['visita', 'Urgencias', 'warn', 'hecha', 'urgencias'], ['visita', 'Vacuna', 'syringe', 'cita', 'vacuna'], ['prueba', 'Prueba', 'flask', '', ''], ['prueba', 'Analítica', 'drop', '', 'analitica'], ['tarea', 'Tarea', 'task', '', ''], ['med', 'Medica­mento', 'pill', '', ''], ['doc', 'Informe', 'doc', '', ''], ['episodio', 'Episodio', 'doc', '', '']];
+const NUEVO = [['visita', 'Consulta que ya fue', 'med', 'hecha', ''], ['visita', 'Cita', 'cal', 'cita', ''], ['visita', 'Intervención', 'cut', 'cita', 'intervencion'], ['visita', 'Urgencias', 'warn', 'hecha', 'urgencias'], ['visita', 'Ingreso', 'bed', 'hecha', 'ingreso'], ['visita', 'Vacuna', 'syringe', 'cita', 'vacuna'], ['prueba', 'Prueba', 'flask', '', ''], ['prueba', 'Analítica', 'drop', '', 'analitica'], ['tarea', 'Tarea', 'task', '', ''], ['med', 'Medica­mento', 'pill', '', ''], ['doc', 'Informe', 'doc', '', ''], ['episodio', 'Episodio', 'doc', '', '']];
 const gbtns = (l, ep) => `<div class="grid4">${l.map(([f, txt, i, est, tp]) => `<button class="gbtn" data-a="form" data-f="${f}"${ep ? ` data-ep="${ep}"` : ''} data-estado="${est}" data-tipo="${tp}">${ic(i, 22)}${txt}</button>`).join('')}</div>`;
 
 /** Estados de una prueba, en orden. */
@@ -60,7 +60,7 @@ export function historia(e) {
     const ch = ps.filter(x => x.vis === v.id).map(x => `<span>Pidió: ${esc(x.nombre.toLowerCase())}</span>`)
       .concat(rs.filter(r => r.vis === v.id).map(r => `<span>Pautó: ${esc(r.farmaco)}</span>`), ds.filter(d => d.vis === v.id).map(() => '<span>Informe</span>')).join('');
     h.push([v.fecha, hito(`data-a="open" data-k="visitas" data-id="${v.id}"`, '', `${esc(fshort(v.fecha))} · ${tipoV(v)}`, esc(vTitulo(v)),
-      `${v.red ? `<span class="rl">${badge(v.red)}</span>` : ''}${v.dijo ? `<span class="q">${esc(v.dijo)}</span>` : ''}${ch ? `<span class="chips">${ch}</span>` : ''}`)]);
+      `${v.tipo === 'ingreso' ? `<span class="s">${esc(estancia(v))}</span>` : ''}${v.red ? `<span class="rl">${badge(v.red)}</span>` : ''}${v.dijo ? `<span class="q">${esc(v.dijo)}</span>` : ''}${ch ? `<span class="chips">${ch}</span>` : ''}`)]);
   });
   ps.filter(x => (x.estado === 'hecha' || x.estado === 'resultado') && x.fecha).forEach(x => h.push([x.fecha,
     hito(`data-a="open" data-k="pruebas" data-id="${x.id}"`, '', `${esc(fshort(x.fecha))} · ${tipoP(x)}`, esc(x.nombre), x.res ? `<span class="q">${esc(x.res)}</span>` : '<span class="s">Sin resultado todavía</span>')]));
@@ -92,19 +92,31 @@ ${ds.length ? `<section class="sec"><h3>Informes</h3><div class="list">${ds.map(
 <button class="b2" data-a="${abierto ? 'cerrarEp' : 'abrirEp'}" data-id="${e.id}">${abierto ? 'Cerrar este episodio' : 'Reabrir este episodio'}</button>${privBtn('episodios', e)}</div>` };
 };
 
+/** «Del 3 al 7 dic (4 días)» o «Desde el 3 dic: sigue ingresado (hace 2 días)». */
+export function estancia(v) {
+  if (v.fin) { const n = diasEntre(v.fecha, v.fin); return `Del ${fshort(v.fecha)} al ${fshort(v.fin)} (${n ? n + ' día' + (n > 1 ? 's' : '') : 'el mismo día'})`; }
+  return v.fecha > HOY ? `Ingresa el ${fdate(v.fecha)}${v.hora ? ', ' + v.hora : ''}` : `Desde el ${fshort(v.fecha)}: sigue ingresado (${rel(v.fecha)})`;
+}
+
 FICHAS.visitas = s => {
   const v = get('visitas', s.id); if (!v) return null;
-  const m = medi(v.med), e = epi(v.ep), p = epPer(v.ep), c = citas().find(x => x.id === v.id);
-  const ps = live('pruebas').filter(x => x.vis === v.id), rs = live('med').filter(r => r.vis === v.id), ts = live('tareas').filter(t => t.vis === v.id);
+  const m = medi(v.med), e = epi(v.ep), p = epPer(v.ep), c = citas().find(x => x.id === v.id), ing = v.tipo === 'ingreso';
+  const ps = live('pruebas').filter(x => x.vis === v.id), rs = live('med').filter(r => r.vis === v.id), ts = live('tareas').filter(t => t.vis === v.id), ds = live('docs').filter(x => x.vis === v.id);
   const salio = ps.map(x => `<button class="li" data-a="open" data-k="pruebas" data-id="${x.id}">${ic('flask', 20)}<div><p class="t">${esc(x.nombre)}</p><p class="s">Prueba · ${esc(x.estado)}</p></div></button>`).join('')
     + rs.map(medRow).join('') + ts.map(t => `<div class="li">${ic('task', 20)}<div><p class="t">${esc(t.texto)}</p><p class="s">${t.hecha ? 'Hecha' : 'Pendiente'}</p></div></div>`).join('');
-  return { title: vTitulo(v), kick: tipoV(v) + (v.estado === 'cita' ? ' · cita' : ''), body: `${v.red ? `<div>${badge(v.red, true)}</div>` : ''}<dl class="kv"><dt>Quién</dt><dd><button data-a="open" data-k="personas" data-id="${p.id}">${esc(p.nombre)}</button></dd>
+  const enCurso = ing && v.estado === 'hecha' && !v.fin;
+  const alta = conAlta(v);
+  const informes = v.estado === 'hecha' ? `<section class="sec"><h3>${alta ? 'Informe de alta' : 'Informes'}</h3>${ds.length ? `<div class="list">${ds.map(informeRow).join('')}</div>` : ''}
+${enCurso ? '' : `<button class="b2" data-a="form" data-f="doc" data-ep="${v.ep}" data-vis="${v.id}">${ic('doc', 18)} ${ds.length ? 'Adjuntar otro informe' : alta ? 'Adjuntar el informe de alta' : 'Adjuntar informe'}</button>`}</section>` : '';
+  return { title: vTitulo(v), kick: tipoV(v) + (v.estado === 'cita' ? (ing ? ' · programado' : ' · cita') : enCurso ? ' · en curso' : ''), body: `${v.red ? `<div>${badge(v.red, true)}</div>` : ''}<dl class="kv"><dt>Quién</dt><dd><button data-a="open" data-k="personas" data-id="${p.id}">${esc(p.nombre)}</button></dd>
 <dt>Episodio</dt><dd><button data-a="open" data-k="episodios" data-id="${e?.id || ''}">${esc(e?.titulo || '—')}</button></dd>
-<dt>Cuándo</dt><dd>${esc(fdate(v.fecha))}${v.hora ? ', ' + esc(v.hora) : ''} · ${esc(rel(v.fecha))}</dd><dt>Dónde</dt><dd>${esc(v.lugar || '—')}${v.lugar2 ? `<br><b>${esc(v.lugar2)}</b>` : ''}</dd>${v.tipo === 'urgencias' && m ? `<dt>Atendió</dt><dd>${esc(m.nombre)}</dd>` : ''}</dl>
+<dt>Cuándo</dt><dd>${ing ? esc(estancia(v)) : `${esc(fdate(v.fecha))}${v.hora ? ', ' + esc(v.hora) : ''} · ${esc(rel(v.fecha))}`}</dd><dt>Dónde</dt><dd>${esc(v.lugar || '—')}${v.lugar2 ? `<br><b>${esc(v.lugar2)}</b>` : ''}</dd>${(alta) && m ? `<dt>${ing ? 'Responsable' : 'Atendió'}</dt><dd>${esc(m.nombre)}</dd>` : ''}</dl>
+${enCurso ? `<button class="b1" data-a="alta" data-id="${v.id}">${ic('check', 18)} Dar el alta y adjuntar el informe</button>` : ''}
 ${v.prep ? `<section class="sec"><h3>Preparación</h3><p class="q" style="margin:0">${esc(v.prep)}</p></section>` : ''}
-${v.dijo ? `<section class="sec"><h3>${v.tipo === 'intervencion' ? 'Cómo fue' : v.tipo === 'urgencias' ? 'Qué pasó' : 'Qué dijeron'}</h3><p class="q" style="margin:0">${esc(v.dijo)}</p></section>` : ''}
+${v.dijo ? `<section class="sec"><h3>${v.tipo === 'intervencion' ? 'Cómo fue' : alta ? 'Qué pasó' : 'Qué dijeron'}</h3><p class="q" style="margin:0">${esc(v.dijo)}</p></section>` : ''}
+${informes}
 ${salio ? `<section class="sec"><h3>Salió de esta visita</h3><div class="list">${salio}</div></section>` : ''}
-<div class="foot">${v.estado === 'cita' ? `<button class="b1" data-a="vhecha" data-id="${v.id}">${ic('check', 18)} Ya fue: apuntar qué dijeron</button>${calBtn(c)}` : ''}
+<div class="foot">${v.estado === 'cita' ? `<button class="b1" data-a="vhecha" data-id="${v.id}">${ic('check', 18)} ${ing ? 'Ya ha ingresado' : 'Ya fue: apuntar qué dijeron'}</button>${calBtn(c)}` : ''}
 ${telLink(m)}<button class="b2" data-a="form" data-f="visita" data-id="${v.id}">Editar</button><button class="b2 danger" data-a="borrar" data-k="visitas" data-id="${v.id}">Borrar visita</button>${metaLine(v)}</div>` };
 };
 

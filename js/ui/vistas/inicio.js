@@ -2,9 +2,9 @@
 
 import { esc } from '../../util.js';
 import { ic } from '../../iconos.js';
-import { HOY, iso, dt, aLunes, minutos, fshort, fdate, rel } from '../../fechas.js';
+import { HOY, iso, dt, aLunes, minutos, fshort, fdate, rel, diasEntre } from '../../fechas.js';
 import { S } from '../../estado.js';
-import { live, per, epi, epPer, medi, fp, citas, tipoP, esperandoLlamada } from '../../datos.js';
+import { live, per, epi, epPer, medi, fp, citas, tipoP, esperandoLlamada, ingresados } from '../../datos.js';
 import { av, tagT, telLink, rowCita, heroCita, tareaRow } from '../componentes.js';
 
 /* ---------- horario de dos semanas: esta y la que viene, de lunes a domingo, cada cita en su hora ---------- */
@@ -55,6 +55,17 @@ export function vPlan() {
 ${personas.length ? `<div class="clegend">${personas.map(p => `<span><i class="h${p.h || 0}"></i>${esc(p.nombre)}</span>`).join('')}</div>` : ''}</section>`;
 }
 
+/* ---------- ingresados ahora: lo primero de Inicio ---------- */
+function ingresos() {
+  const l = ingresados().filter(v => fp(epPer(v.ep).id));
+  if (!l.length) return '';
+  return `<section class="sec s-ing"><h3>${ic('bed', 20)} Ingresado${l.length > 1 ? 's' : ''}</h3>${l.map(v => {
+    const p = epPer(v.ep), n = diasEntre(v.fecha, HOY);
+    return `<div class="ingr"><button class="ah" data-a="open" data-k="visitas" data-id="${v.id}" style="all:unset;display:flex;gap:10px;align-items:center;cursor:pointer">${av(p, 34)}<div><p class="t">${esc(p.nombre)} · ${esc(epi(v.ep)?.titulo || '')}</p><p class="s">${esc(v.lugar || 'Hospital')}${v.lugar2 ? ' · ' + esc(v.lugar2) : ''} · ${n ? `${n} día${n > 1 ? 's' : ''}` : 'desde hoy'}</p></div></button>
+<button class="b1" data-a="alta" data-id="${v.id}">Dar el alta y adjuntar el informe</button></div>`;
+  }).join('')}</section>`;
+}
+
 /* ---------- atrasado: revisiones sin cita y citas pasadas sin cerrar ---------- */
 function atrasado() {
   const revisiones = live('episodios').filter(e => e.estado === 'abierto' && e.prev && e.prev < HOY && fp(e.persona) && !citas().some(c => c.ep === e.id && c.fecha >= HOY));
@@ -66,7 +77,8 @@ function atrasado() {
   };
   const fue = v => {
     const m = medi(v.med), p = epPer(v.ep);
-    return `<div class="alert"><div class="ah">${av(p, 34)}<div><p class="t">¿Fue ${v.tipo === 'intervencion' ? 'la intervención' : 'la cita'} de ${esc(m ? m.esp.toLowerCase() : '')}?</p><p class="s">${esc(p.nombre)} · estaba citada ${esc(rel(v.fecha))}, a las ${esc(v.hora)}</p></div></div><div class="btns"><button class="b2" data-a="form" data-f="visita" data-id="${v.id}">Cambiar fecha</button><button class="b1 warnb" data-a="vhecha" data-id="${v.id}">Sí, fue</button></div></div>`;
+    const que = v.tipo === 'ingreso' ? 'el ingreso' : `${v.tipo === 'intervencion' ? 'la intervención' : 'la cita'}${m ? ' de ' + esc(m.esp.toLowerCase()) : ''}`;
+    return `<div class="alert"><div class="ah">${av(p, 34)}<div><p class="t">¿Fue ${que}?</p><p class="s">${esc(p.nombre)} · estaba citada ${esc(rel(v.fecha))}, a las ${esc(v.hora)}</p></div></div><div class="btns"><button class="b2" data-a="form" data-f="visita" data-id="${v.id}">Cambiar fecha</button><button class="b1 warnb" data-a="vhecha" data-id="${v.id}">Sí, fue</button></div></div>`;
   };
   return `<section class="sec s-atr"><h3 style="color:var(--warn)">${ic('warn', 20)} Atrasado</h3>
 ${revisiones.map(rev).join('')}
@@ -101,7 +113,8 @@ function esperando() {
 
 export function vInicio() {
   if (!live('personas').length) return `<div class="home"><section class="sec"><div class="card"><p class="t">Empieza por la familia</p><p class="s">Añade a las personas cuyas citas vais a llevar. Después, desde cada una, sus episodios, visitas y pruebas. Y en Médicos, los especialistas con su teléfono.</p><button class="b1" data-a="form" data-f="persona">+ Añadir familiar</button></div></section></div>`;
-  return `<div class="home">${atrasado()}
+  return `<div class="home">${ingresos()}
+${atrasado()}
 ${vPlan()}
 ${proximas()}
 ${porHacer()}

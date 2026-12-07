@@ -8,6 +8,8 @@ import { tipoOk, MAX_MB } from './informes.js';
 
 /** Hay episodio: fijo, uno elegido o el nombre del nuevo. */
 const episodioOk = s => !!(s.ep || (s.d.persona && (s.d.ep !== '__new' || T(s.d.epNuevo))));
+/** PDF o foto, y no demasiado grande. */
+const errorArchivo = a => !tipoOk(a.type) ? 'El informe tiene que ser un PDF o una foto' : a.size > MAX_MB * 1e6 ? `El archivo pesa más de ${MAX_MB} MB` : '';
 const SIN_EPISODIO = 'Escribe el nombre del episodio nuevo';
 const medicoNuevoSinNombre = (d, n) => d[n] === '__new' && !T(d.mNombre);
 
@@ -17,11 +19,17 @@ export const VALIDAR = {
     if (!episodioOk(s)) return SIN_EPISODIO;
     if (medicoNuevoSinNombre(d, 'med')) return 'Escribe el nombre del médico';
     if (d.tipo === 'vacuna' && !T(d.vacuna)) return 'Escribe qué vacuna es';
-    if (d.tipo !== 'urgencias' && d.tipo !== 'vacuna' && !d.med) return 'Elige el médico';
+    if (!['urgencias', 'vacuna', 'ingreso'].includes(d.tipo) && !d.med) return 'Elige el médico';
     if (d.tipo === 'urgencias' && d.fecha > HOY) return 'Las urgencias se apuntan cuando ya han pasado';
-    if (!d.fecha) return 'Pon la fecha';
-    if (d.estado === 'cita' && !d.hora) return 'Pon la hora de la cita';
+    if (!d.fecha) return d.tipo === 'ingreso' ? 'Pon la fecha de ingreso' : 'Pon la fecha';
+    if (d.tipo === 'ingreso') {
+      if (d.estado === 'hecha' && d.fecha > HOY) return 'Si ya está ingresado, la fecha de ingreso no puede ser futura';
+      if (d.fin && d.fin < d.fecha) return 'El alta no puede ser antes del ingreso';
+      if (d.fin && d.fin > HOY) return 'La fecha de alta no puede ser futura';
+    }
+    if (d.estado === 'cita' && !d.hora && d.tipo !== 'ingreso') return 'Pon la hora de la cita';
     if (d.estado === 'cita' && d.fecha < HOY) return 'Una cita futura no puede tener fecha pasada';
+    if (d.archivo && !s.subido) return errorArchivo(d.archivo);
     return '';
   },
   'form-prueba'(s) {
@@ -53,9 +61,7 @@ export const VALIDAR = {
     if (d.modo === 'enlace') return esEnlaceDrive(d.url) ? '' : 'Pega un enlace de Google Drive (empieza por https://drive.google.com/)';
     if (s.subido) return '';
     if (!a) return 'Haz una foto o elige el archivo del informe';
-    if (!tipoOk(a.type)) return 'El informe tiene que ser un PDF o una foto';
-    if (a.size > MAX_MB * 1e6) return `El archivo pesa más de ${MAX_MB} MB`;
-    return '';
+    return errorArchivo(a);
   },
   'form-episodio'(s) {
     if (!s.d.persona) return 'Primero añade a alguien de la familia';

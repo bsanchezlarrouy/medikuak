@@ -18,6 +18,9 @@ export const MESL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'jul
 /** AAAA-MM-DD → Date a mediodía. */
 export const dt = s => new Date(s + 'T12:00');
 
+/** Días de a a b (AAAA-MM-DD). */
+export const diasEntre = (a, b) => Math.round((dt(b) - dt(a)) / 864e5);
+
 /** Días entre hoy y la fecha (negativo si ya pasó). */
 export const diasHasta = s => Math.round((dt(s) - dt(HOY)) / 864e5);
 

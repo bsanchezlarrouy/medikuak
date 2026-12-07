@@ -17,9 +17,13 @@ export function extension(nombre, tipo) {
   return { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/heic': '.heic', 'image/webp': '.webp' }[tipo] || '';
 }
 
-/** Nombre propuesto: «2026-12-07 Dolor de rodilla - Resonancia». Sin prueba: «… - Informe». */
+/** Nombre propuesto: «2026-12-07 Dolor de rodilla - Resonancia». prueba es de qué es el informe
+    (una prueba, «Informe de alta»…); sin nada: «… - Informe». */
 export const nombreInforme = ({ fecha, episodio, prueba }) =>
   limpiar(`${fecha || ''} ${episodio || ''} - ${prueba || 'Informe'}`.replace(/^ - /, ''));
+
+/** De qué es el informe de una visita, para su nombre. */
+export const queInforme = (v, esp) => ({ ingreso: 'Informe de alta', urgencias: 'Alta de urgencias', intervencion: 'Informe de la intervención', vacuna: 'Vacuna' }[v.tipo] || (esp ? 'Consulta ' + esp : 'Informe de consulta'));
 
 /** Tamaño legible: «850 KB», «2,4 MB». */
 export const tamano = b => b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${(b / 1e6).toFixed(1).replace('.', ',')} MB`;

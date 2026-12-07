@@ -4,19 +4,20 @@
 import { esc } from '../util.js';
 import { ic } from '../iconos.js';
 import { fshort } from '../fechas.js';
-import { nombreInforme, tamano, ACEPTA } from '../informes.js';
+import { nombreInforme, queInforme, tamano, ACEPTA, extension } from '../informes.js';
+import { nombreDelInforme } from '../guardar.js';
 import { CARPETA } from '../google/drive.js';
-import { live, get, epi, redOpts } from '../datos.js';
+import { live, get, epi, medi, redOpts, conAlta, vTitulo } from '../datos.js';
 import { esLogo } from '../enlaces.js';
-import { inp, sel, ta, seg, errP, saveBtn, lugares, epField, medField } from './campos.js';
+import { inp, sel, ta, seg, errP, saveBtn, lugares, epField, medField, campoArchivo } from './campos.js';
 
-const TIPOS_VISITA = [['', 'Consulta'], ['intervencion', 'Intervención'], ['urgencias', 'Urgencias'], ['vacuna', 'Vacuna']];
+const TIPOS_VISITA = [['', 'Consulta'], ['intervencion', 'Intervención'], ['urgencias', 'Urgencias'], ['ingreso', 'Ingreso'], ['vacuna', 'Vacuna']];
 
 export const FORMS = {};
 
 function vacuna(s) {
   const d = s.d, hecha = d.estado === 'hecha';
-  return { title: s.id ? 'Editar vacuna' : 'Vacuna', body: `${seg(d, 'tipo', 'Tipo', TIPOS_VISITA)}${s.id ? '' : seg(d, 'estado', '¿Cuándo?', [['hecha', 'Ya puesta'], ['cita', 'Es una cita futura']])}${epField(s)}
+  return { title: s.id ? 'Editar vacuna' : 'Vacuna', body: `${seg(d, 'tipo', 'Tipo', TIPOS_VISITA, 'tipos')}${s.id ? '' : seg(d, 'estado', '¿Cuándo?', [['hecha', 'Ya puesta'], ['cita', 'Es una cita futura']])}${epField(s)}
 <div class="two">${inp(d, 'vacuna', 'Vacuna', 'text', 'Gripe, tétanos…')}${inp(d, 'dosis', 'Dosis', 'text', '1ª, refuerzo…')}</div>
 ${sel(d, 'red', 'Red de salud', redOpts())}${lugares(d, 'Centro de salud del barrio')}${medField(d, 'med', 'Quién la pone (opcional)', true)}
 <div class="two">${inp(d, 'fecha', 'Fecha', 'date')}${inp(d, 'hora', hecha ? 'Hora (opcional)' : 'Hora', 'time')}</div>
@@ -24,13 +25,32 @@ ${hecha ? ta(d, 'dijo', 'Notas (opcional)', 'Lote, reacciones, recomendaciones')
 ${hecha && !s.id ? `${inp(d, 'proxDosis', 'Siguiente dosis, más o menos (opcional)', 'date')}<p class="hint">Si la pones, se crea la tarea de pedir esa cita.</p>` : ''}${errP(s)}${saveBtn(hecha ? 'Guardar vacuna' : 'Guardar cita de vacuna')}` };
 }
 
-/** Consulta, cita, intervención, urgencias o vacuna (según d.tipo y d.estado). */
+/** Ingreso hospitalario: ya ingresado (con alta o sin ella todavía) o programado. Al dar el alta
+    se puede adjuntar el informe de alta. */
+function ingreso(s) {
+  const d = s.d, hecha = d.estado === 'hecha', informes = s.id ? live('docs').filter(x => x.vis === s.id).length : 0;
+  const title = s.id ? (d.fin && !get('visitas', s.id)?.fin ? 'Dar el alta' : 'Editar ingreso') : hecha ? 'Ingreso' : 'Ingreso programado';
+  return { title, body: `${seg(d, 'tipo', 'Tipo', TIPOS_VISITA, 'tipos')}${seg(d, 'estado', '¿Cuándo?', [['hecha', 'Ya ingresado'], ['cita', 'Programado']])}${epField(s)}
+${sel(d, 'red', 'Red de salud', redOpts())}${lugares(d, 'Hospital universitario', 'Hospital', 'Planta 5, habitación 512')}${medField(d, 'med', 'Médico responsable (opcional)', true)}
+<div class="two">${inp(d, 'fecha', 'Ingreso', 'date')}${inp(d, 'hora', 'Hora (opcional)', 'time')}</div>
+${hecha ? `<label class="f"><span>Alta (vacía si sigue ingresado)</span><input name="fin" type="date" value="${esc(d.fin || '')}" data-rr="1"></label>` : ta(d, 'prep', 'Preparación', 'Ayunas, qué llevar, a qué hora presentarse')}
+${hecha ? ta(d, 'dijo', '¿Qué pasó y qué dijeron?', 'Motivo, diagnóstico, tratamiento, recomendaciones al alta') : ''}
+${hecha && d.fin ? campoArchivo(d, informes ? `Informe de alta (ya hay ${informes} adjunto${informes > 1 ? 's' : ''}; puedes añadir otro)` : 'Informe de alta (opcional)', d.archivo ? nombreDelInforme(s) + extension(d.archivo.name, d.archivo.type) : '') : ''}
+${hecha && !s.id ? `${ta(d, 'pruebas', 'Pruebas pendientes (una por línea)', 'Analítica de control')}<div class="two">${inp(d, 'farmaco', 'Medicamento al alta', 'text', 'Amoxicilina 500 mg')}${inp(d, 'pauta', 'Cómo tomarlo', 'text', '1 cada 8 h, 7 días')}</div>` : ''}
+${!s.id ? ta(d, 'tareas', 'Qué hay que hacer (una por línea)', 'Pedir cita de revisión en un mes') : ''}${errP(s)}${guardarBtn(s, hecha ? (d.fin ? 'Guardar ingreso y alta' : 'Guardar ingreso') : 'Guardar ingreso programado')}` };
+}
+
+/** Botón de guardar que, si hay un archivo, avisa de que se sube (y se desactiva mientras tanto). */
+const guardarBtn = (s, l) => `<div class="foot"><button class="b1" data-a="save"${s.subiendo ? ' disabled' : ''}>${s.subiendo ? 'Subiendo el informe…' : s.d.archivo ? l + ' y subir el informe' : l}</button></div>`;
+
+/** Consulta, cita, intervención, urgencias, ingreso o vacuna (según d.tipo y d.estado). */
 FORMS['form-visita'] = s => {
   const d = s.d;
   if (d.tipo === 'vacuna') return vacuna(s);
+  if (d.tipo === 'ingreso') return ingreso(s);
   const urg = d.tipo === 'urgencias', int = d.tipo === 'intervencion';
   if (urg) d.estado = 'hecha';   // las urgencias se apuntan cuando ya han pasado
-  const hecha = d.estado === 'hecha';
+  const hecha = d.estado === 'hecha', informes = s.id ? live('docs').filter(x => x.vis === s.id).length : 0;
   const title = urg ? (s.id ? 'Editar urgencias' : 'Urgencias')
     : s.id ? (int ? 'Editar intervención' : 'Editar consulta')
       : int ? (hecha ? 'Intervención ya hecha' : 'Nueva intervención') : hecha ? 'Nueva consulta' : 'Nueva cita';
@@ -39,13 +59,14 @@ FORMS['form-visita'] = s => {
     : medField(d, 'med', int ? 'Quién opera o atiende' : 'Médico') + sel(d, 'red', 'Red de salud', redOpts()) + lugares(d);
   const notas = !hecha ? '' : urg ? ta(d, 'dijo', '¿Qué pasó y qué dijeron?', 'Motivo, diagnóstico, tratamiento, cuándo volver')
     : int ? ta(d, 'dijo', '¿Cómo fue?', 'Qué se hizo, informe de alta, cuidados') : ta(d, 'dijo', '¿Qué dijeron?', 'Diagnóstico, tratamiento, qué vigilar');
-  return { title, body: `${seg(d, 'tipo', 'Tipo', TIPOS_VISITA)}${s.id || urg ? '' : seg(d, 'estado', '¿Cuándo?', [['hecha', 'Ya fue'], ['cita', 'Es una cita futura']])}${epField(s)}
+  return { title, body: `${seg(d, 'tipo', 'Tipo', TIPOS_VISITA, 'tipos')}${s.id || urg ? '' : seg(d, 'estado', '¿Cuándo?', [['hecha', 'Ya fue'], ['cita', 'Es una cita futura']])}${epField(s)}
 ${donde}
 <div class="two">${inp(d, 'fecha', 'Fecha', 'date')}${inp(d, 'hora', hecha ? 'Hora (opcional)' : 'Hora', 'time')}</div>
 ${int && !hecha ? ta(d, 'prep', 'Preparación', 'Ayunas desde las 00:00, ingreso a las 7:30, traer la analítica') : ''}
 ${notas}
+${urg ? campoArchivo(d, informes ? `Informe de urgencias (ya hay ${informes}; puedes añadir otro)` : 'Informe de urgencias (opcional)', d.archivo ? nombreDelInforme(s) + extension(d.archivo.name, d.archivo.type) : '') : ''}
 ${hecha && !s.id ? `${ta(d, 'pruebas', 'Pruebas que pide (una por línea)', 'Resonancia de rodilla')}<div class="two">${inp(d, 'farmaco', 'Medicamento', 'text', 'Ibuprofeno 600 mg')}${inp(d, 'pauta', 'Cómo tomarlo', 'text', '1 cada 8 h')}</div>` : ''}
-${!s.id ? ta(d, 'tareas', 'Qué hay que hacer (una por línea)', 'Pedir cita en 3 meses') : ''}${errP(s)}${saveBtn(urg ? 'Guardar urgencias' : int ? 'Guardar intervención' : hecha ? 'Guardar consulta' : 'Guardar cita')}` };
+${!s.id ? ta(d, 'tareas', 'Qué hay que hacer (una por línea)', 'Pedir cita en 3 meses') : ''}${errP(s)}${guardarBtn(s, urg ? 'Guardar urgencias' : int ? 'Guardar intervención' : hecha ? 'Guardar consulta' : 'Guardar cita')}` };
 };
 
 FORMS['form-prueba'] = s => {
@@ -69,18 +90,20 @@ FORMS['form-med'] = s => {
     se propone con la fecha, el episodio y la prueba, hasta que la persona lo cambia a mano. */
 FORMS['form-doc'] = s => {
   const d = s.d, campoEp = epField(s), ep = s.ep || (d.ep !== '__new' ? d.ep : '');
-  const pruebas = live('pruebas').filter(x => x.ep === ep).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  const vis = s.vis && get('visitas', s.vis);   // desde una visita: el informe es de esa visita (de alta, de urgencias…)
+  const pruebas = vis ? [] : live('pruebas').filter(x => x.ep === ep).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
   if (d.prueba && !pruebas.some(x => x.id === d.prueba)) d.prueba = '';
-  if (!d.tituloTocado) d.titulo = nombreInforme({ fecha: d.fecha, episodio: ep ? epi(ep)?.titulo : d.epNuevo, prueba: get('pruebas', d.prueba)?.nombre });
+  const que = vis ? queInforme(vis, medi(vis.med)?.esp) : get('pruebas', d.prueba)?.nombre;
+  if (!d.tituloTocado) d.titulo = nombreInforme({ fecha: d.fecha, episodio: ep ? epi(ep)?.titulo : d.epNuevo, prueba: que });
   const subir = d.modo !== 'enlace', a = d.archivo;
-  return { title: 'Añadir informe', body: `${campoEp}
+  return { title: vis ? (conAlta(vis) ? 'Informe de alta' : 'Informe de la visita') : 'Añadir informe', body: `${vis ? `<div class="f"><span>Visita</span><p class="fixed">${esc(vTitulo(vis))} · ${esc(fshort(vis.fin || vis.fecha))}</p></div>` : ''}${campoEp}
 ${pruebas.length ? sel(d, 'prueba', '¿De qué prueba?', [['', 'Ninguna en concreto']].concat(pruebas.map(x => [x.id, x.nombre + (x.fecha ? ' · ' + fshort(x.fecha) : '')]))) : ''}
 <label class="f"><span>Fecha del informe</span><input name="fecha" type="date" value="${esc(d.fecha || '')}" data-rr="1"></label>
 ${seg(d, 'modo', 'El informe', [['subir', 'Subir foto o PDF'], ['enlace', 'Ya está en Drive']])}
 ${subir ? `<label class="b2 filebtn" style="cursor:pointer;position:relative">${ic('doc', 18)} ${a ? 'Cambiar archivo' : 'Hacer foto o elegir archivo'}<input type="file" name="archivo" accept="${ACEPTA}" style="position:absolute;opacity:0;width:1px;height:1px"></label>
 ${a ? `<p class="fixed">${esc(a.name)} · ${esc(tamano(a.size))}</p>` : ''}` : inp(d, 'url', 'Enlace de Google Drive', 'url', 'https://drive.google.com/…')}
 <label class="f"><span>Nombre${subir ? ' del archivo en Drive' : ''}</span><input name="titulo" type="text" value="${esc(d.titulo || '')}"></label>
-<p class="hint">${d.tituloTocado ? '<button type="button" class="linkb" data-a="dset" data-n="tituloTocado" data-v="">Volver al nombre propuesto</button>' : 'Propuesto con la fecha, el episodio y la prueba. Puedes cambiarlo.'}</p>
+<p class="hint">${d.tituloTocado ? '<button type="button" class="linkb" data-a="dset" data-n="tituloTocado" data-v="">Volver al nombre propuesto</button>' : `Propuesto con la fecha, el episodio y ${vis ? 'la visita' : 'la prueba'}. Puedes cambiarlo.`}</p>
 ${subir ? `<p class="hint">Se guarda en tu Drive, en la carpeta «${CARPETA}», que se comparte (solo para ver) con quien tenga la hoja.</p>` : '<p class="hint">Se abre con los permisos de Drive de cada uno: compártelo con quien deba verlo.</p>'}
 ${errP(s)}<div class="foot"><button class="b1" data-a="save"${s.subiendo ? ' disabled' : ''}>${s.subiendo ? 'Subiendo…' : subir ? 'Subir y guardar' : 'Guardar'}</button></div>` };
 };

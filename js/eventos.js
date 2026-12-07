@@ -56,7 +56,7 @@ const ACCIONES = {
     if (soloLectura()) return;
     if (top && top.t === 'nuevo') S.sheets.pop();
     const ds = el.dataset;
-    abrir({ t: 'form-' + ds.f, id: ds.id, ep: ds.ep || '', estado: ds.estado || '', tipo: ds.tipo || '', persona: ds.persona || '', prueba: ds.prueba || '' });
+    abrir({ t: 'form-' + ds.f, id: ds.id, ep: ds.ep || '', estado: ds.estado || '', tipo: ds.tipo || '', persona: ds.persona || '', prueba: ds.prueba || '', vis: ds.vis || '' });
   },
   /** Botón de opción en un formulario: guarda el valor en el borrador y repinta. */
   dset(el, top) {
@@ -67,7 +67,8 @@ const ACCIONES = {
     if (n === 'persona' || (n === 'tipo' && top.t === 'form-visita' && !top.ep && !top.id)) delete d.ep;
     top.err = ''; renderSheets();
   },
-  save(el, top) { if (top.t === 'form-doc' && top.d.modo !== 'enlace') guardarInforme(top); else saveForm(top); },
+  /** Si hay un archivo que subir (informe, o informe de alta en una visita), primero se sube. */
+  save(el, top) { if ((top.t === 'form-doc' && top.d.modo !== 'enlace') || (top.t === 'form-visita' && top.d.archivo)) guardarInforme(top); else saveForm(top); },
   undo() { const u = S.toast && S.toast.undo; S.toast = null; if (u) u(); else renderToast(); },
 
   /* ---------- tareas, visitas y pruebas ---------- */
@@ -90,13 +91,19 @@ const ACCIONES = {
   thecha(el) { const t = get('tareas', el.dataset.id); S.sheets.pop(); write(() => stamp(Object.assign(t, { hecha: true })), `Hecho: ${t.texto}`); },
   vhecha(el) {
     const id = el.dataset.id, v = get('visitas', id);
-    if (write(() => stamp(Object.assign(v, { estado: 'hecha' })), 'Visita marcada como hecha')) { quitarFicha('visitas', id); abrir({ t: 'form-visita', id }); }
+    if (write(() => stamp(Object.assign(v, { estado: 'hecha' })), v.tipo === 'ingreso' ? 'Ingreso en curso' : 'Visita marcada como hecha')) { quitarFicha('visitas', id); abrir({ t: 'form-visita', id }); }
   },
   pestado(el, top) {
     const x = get('pruebas', el.dataset.id), v = el.dataset.v;
     if (x.estado === v) return;
     write(() => { x.estado = v; if (v === 'hecha' && !x.fecha) x.fecha = HOY; stamp(x); }, `${x.nombre}: ${PST.find(p => p[0] === v)[1].toLowerCase()}`);
     top.d.fecha = x.fecha; top.d.hora = x.hora; renderSheets();
+  },
+  /** Dar el alta de un ingreso: se abre la visita con la fecha de alta de hoy, para adjuntar el informe. */
+  alta(el) {
+    if (soloLectura()) return;
+    abrir({ t: 'form-visita', id: el.dataset.id });
+    S.sheets[S.sheets.length - 1].d.fin = HOY; renderSheets();
   },
   pespera(el) { const x = get('pruebas', el.dataset.id); write(() => stamp(Object.assign(x, { esperando: HOY })), 'Apuntado: esperando que te llamen'); },
   borrar(el) {
