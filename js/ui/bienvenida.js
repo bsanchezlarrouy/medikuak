@@ -23,9 +23,12 @@ ${C.sheetId ? '<p class="small">Este enlace es de una hoja compartida. Entra con
 ${S.found.map(f => `<button class="choice" data-a="usar" data-id="${esc(f.id)}">${ic('sheet', 28)}<span><span class="t">Usar «${esc(f.name)}»</span><br><span class="s">${f.ownedByMe ? 'En tu Drive' : 'De ' + esc((f.owners && f.owners[0] && f.owners[0].displayName) || 'otra cuenta')} · cambiada ${esc(fshort((f.modifiedTime || '').slice(0, 10)))}</span></span></button>`).join('')}
 ${err}<button class="b2" data-a="nuevaigual">Crear otra hoja nueva</button><button class="b2" data-a="otra">Usar otra cuenta</button>`;
   if (!C.sheetId && S.found === 'buscando') return `${MARK}<h2>Buscando tu hoja…</h2>`;
-  if (!C.sheetId) return `<h2>¿Es la primera vez en la familia?</h2><p class="small">Cuenta: ${esc(auth.email)}</p>
-<button class="choice" data-a="crear">${ic('sheet', 28)}<span><span class="t">Crear la hoja de la familia</span><br><span class="s">Se crea «Medikuak» en tu Drive. Luego la compartes con quien quieras.</span></span></button>
-<button class="choice" data-a="picker">${ic('join', 28)}<span><span class="t">Unirme a la hoja que ya usa alguien</span><br><span class="s">Tienen que habértela compartido. La eliges en tu Drive (o abre el enlace o QR de su móvil).</span></span></button>
+  // Sin hoja en este dispositivo. Primero, usar la que ya existe; crear otra pide confirmación,
+  // para no acabar con dos hojas si el navegador ha olvidado cuál se usaba.
+  if (!C.sheetId) return `<h2>Conectar la hoja de la familia</h2><p class="small">Cuenta: ${esc(auth.email)}</p>
+${S.buscarErr ? `<p class="ferr">${esc(S.buscarErr)} Si ya usáis Medikuak, elígela tú.</p>` : ''}
+<button class="choice" data-a="picker">${ic('join', 28)}<span><span class="t">Ya usamos Medikuak: elegir la hoja</span><br><span class="s">La hoja «Medikuak» de tu Drive o la que te han compartido. También vale abrir el enlace o el QR de otro móvil.</span></span></button>
+<button class="choice${S.confirm === 'crear' ? ' warnc' : ''}" data-a="crear">${ic('sheet', 28)}<span><span class="t">${S.confirm === 'crear' ? 'Pulsa otra vez para crear una hoja nueva y vacía' : 'Es la primera vez: crear la hoja'}</span><br><span class="s">${S.confirm === 'crear' ? 'Si ya tenéis una hoja «Medikuak», no la crees: elígela arriba.' : 'Se crea «Medikuak» en tu Drive. Luego la compartes con quien quieras.'}</span></span></button>
 ${err}<button class="b2" data-a="otra">Usar otra cuenta</button>`;
   if (S.sheetState === 'denied') return `${ic('lock', 48)}<h2>Esta cuenta no puede abrir la hoja</h2><p><b>${esc(auth.email)}</b> no tiene la hoja compartida, o todavía no la ha elegido en su Drive.</p>
 <ol class="plain"><li>Pide a quien la creó que la comparta con esta cuenta (en Google Sheets, botón Compartir).</li><li>Después pulsa «Elegir la hoja en mi Drive».</li></ol>

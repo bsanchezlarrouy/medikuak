@@ -3,6 +3,7 @@
 
 import { KEYS, REDES0, sig } from './esquema.js';
 import { merge, prune } from './fusion.js';
+import { migrar } from './migraciones.js';
 import { D, C, S, ui, save, saveC, setDatos, stamp } from './estado.js';
 import { live } from './datos.js';
 import { linked, tokenOk } from './google/auth.js';
@@ -22,9 +23,12 @@ export async function sync() {
     let remote;
     try { remote = await pull(C.sheetId); }
     catch (e) { if (e.status !== 400) throw e; await ensureTabs(C.sheetId); remote = await pull(C.sheetId); }   // falta alguna pestaña
-    const merged = C.lector ? prune(remote) : merge(remote, D);
-    const changed = KEYS.some(k => sig(k, merged[k]) !== sig(k, D[k]));
-    setDatos(merged); if (changed) { save(); ui.render(); }
+    // copia: lo que se cambie ahora en los datos (migraciones) no debe cambiar «lo que hay en la hoja»
+    const merged = C.lector ? prune(remote) : merge(structuredClone(remote), D);
+    let changed = KEYS.some(k => sig(k, merged[k]) !== sig(k, D[k]));
+    setDatos(merged);
+    if (!C.lector && migrar(D, Date.now(), C.device)) changed = true;   // datos de versiones anteriores
+    if (changed) { save(); ui.render(); }
     if (!C.lector) {
       try { if (await pushRemote(C.sheetId, D, remote)) setTimeout(() => scheduleSync(0), 4000); }   // relee por si otro móvil escribió a la vez
       catch (e) {
@@ -77,6 +81,11 @@ export async function connect(id, how) {
 export async function findSheets() {
   if (!tokenOk() || S.found) return;
   S.found = 'buscando'; ui.renderOv();
-  try { S.found = await buscarHojas(); } catch (e) { S.found = []; }
+  S.buscarErr = '';
+  try { S.found = await buscarHojas(); }
+  catch (e) {
+    S.found = [];
+    S.buscarErr = e.status === 403 ? 'No se ha podido buscar la hoja en tu Drive (¿está activada la Google Drive API en el proyecto?).' : 'No se ha podido buscar la hoja en tu Drive.';
+  }
   ui.renderOv();
 }

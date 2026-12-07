@@ -66,6 +66,13 @@ class GoogleFalso:
     def vivas(self, pestana, hoja=None):
         return [f for f in self.filas(pestana, hoja) if f.get('Borrado') != 'sí']
 
+    def anadir_fila(self, pestana, **por_titulo):
+        """Escribe una fila como si se hubiera apuntado con otra versión: por título de columna,
+        con la cabecera que tenga la pestaña. Las claves con _ se leen con espacio («Red_(id)»)."""
+        tabla = self.hojas[self.hoja]['tabs'][pestana]
+        valores = {k.replace('_', ' '): v for k, v in por_titulo.items()}
+        tabla.append([valores.get(c, '') for c in tabla[0]])
+
     def subidos(self):
         """Archivos subidos (no carpetas), con el nombre de su carpeta."""
         return [dict(a, carpeta=self.archivos[a['parents'][0]]['name']) for a in self.archivos.values() if a['mimeType'] != 'application/vnd.google-apps.folder']

@@ -87,6 +87,12 @@ Para que la lógica no dependa de las vistas, `estado.js` exporta `ui` (render, 
 
 Para añadir un campo: añádelo al final de su tabla en `esquema.js` (las columnas se buscan por título, así que las hojas existentes siguen funcionando), y luego a su formulario (`ui/formularios.js`), a `guardar.js` y, si tiene reglas, a `validacion.js`.
 
+### Compatibilidad con versiones anteriores
+
+- Las columnas de la hoja se buscan por su título: una hoja creada con una versión anterior se lee aunque le falten columnas, y las gana la primera vez que se escribe en esa pestaña. Las pestañas que falten se crean solas.
+- Los cambios de datos entre versiones están en `js/migraciones.js` y se aplican al sincronizar (por ejemplo, las citas de antes del 27/11/2026 toman el lugar de su médico).
+- `tests/e2e/test_actualizar.py` abre la app con versiones antiguas (copiadas en `tests/e2e/versiones/`), publica la actual en la misma dirección y comprueba que no se pierde nada: hoja, datos, nombre del móvil, sesión y móviles unidos con el selector. Al cambiar algo que afecte a lo guardado, añade ahí una copia de la versión anterior.
+
 ### Tests
 
 ```sh

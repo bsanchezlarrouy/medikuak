@@ -5,6 +5,9 @@ from playwright.sync_api import expect
 def test_crear_la_hoja_de_la_familia(movil, google):
     ana = movil('ana@gmail.com').abrir().entrar()
     ana.p.click('[data-a=crear]')
+    expect(ana.p.locator('[data-a=crear]')).to_contain_text('Pulsa otra vez para crear una hoja nueva y vacía')
+    assert google.hojas == {}, 'el primer toque solo avisa'
+    ana.p.click('[data-a=crear]')
     expect(ana.p.locator('#devIn')).to_have_value('Móvil de Ana')   # propone un nombre con el de la cuenta
     ana.nombrar('Móvil Ana')
 

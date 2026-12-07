@@ -134,7 +134,8 @@ const ACCIONES = {
   login() { login(auth.email ? 'auto' : 'select'); },
   relogin() { login('auto'); },
   otra() { login('select'); },
-  crear() { connect('', 'crear'); },
+  /** Crear hoja nueva pide confirmación: el primer toque solo avisa. */
+  crear() { if (S.confirm !== 'crear') { S.confirm = 'crear'; renderOv(); return; } connect('', 'crear'); },
   picker() { elegirHoja(); },
   usar(el) { connect(el.dataset.id, 'unir'); },
   nuevaigual() { S.found = []; renderOv(); },

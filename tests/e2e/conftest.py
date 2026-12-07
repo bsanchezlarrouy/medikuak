@@ -41,6 +41,38 @@ def servidor():
     srv.shutdown()
 
 
+class Versiones:
+    """Servidor en el que se puede cambiar la versión de la app sin cambiar de dirección,
+    como cuando GitHub Pages publica una versión nueva: los datos del navegador se conservan.
+    Las versiones antiguas son copias de su index.html en tests/e2e/versiones/<fecha>/;
+    lo que no está ahí (config.js, vendor/…) se sirve desde el repositorio."""
+
+    def __init__(self):
+        self.version = None   # None = la versión actual
+        versiones = self
+
+        class Handler(_Silencioso):
+            def translate_path(self, path):
+                if versiones.version:
+                    viejo = RAIZ / 'tests/e2e/versiones' / versiones.version / path.split('?')[0].lstrip('/')
+                    if path.split('?')[0] in ('/', '') :
+                        viejo = viejo / 'index.html'
+                    if viejo.is_file():
+                        return str(viejo)
+                return super().translate_path(path)
+
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=str(RAIZ)))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = f'http://127.0.0.1:{self.srv.server_address[1]}/'
+
+
+@pytest.fixture
+def versiones():
+    v = Versiones()
+    yield v
+    v.srv.shutdown()
+
+
 @pytest.fixture(scope='session')
 def navegador():
     with sync_playwright() as pw:
@@ -88,6 +120,7 @@ class Movil:
         """Primera vez: entrar, crear la hoja y poner nombre al móvil."""
         self.abrir().entrar()
         self.p.click('[data-a=crear]')
+        self.p.click('[data-a=crear]')   # crear una hoja nueva pide confirmación
         return self.nombrar(nombre)
 
     def elegir_en_drive(self, hoja):
@@ -192,8 +225,8 @@ class Movil:
 def movil(navegador, servidor, google):
     abiertos = []
 
-    def abrir(email, **kw):
-        m = Movil(navegador, servidor, google, email, **kw)
+    def abrir(email, base=None, **kw):
+        m = Movil(navegador, base or servidor, google, email, **kw)
         abiertos.append(m)
         return m
 
